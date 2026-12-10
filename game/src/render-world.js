@@ -1,7 +1,11 @@
-// World rendering for Sunmeadow Terraces: sky, five stone-walled
-// terraces with a waterwheel brook flowing downhill, eighteen crops
-// at five growth stages, the farmer with swinging tools, six animal
-// kinds, the mill, market buildings and weather — one warm canvas.
+// World rendering for Sunmeadow Terraces: a pseudo-3D farm in one
+// warm canvas — parallax hills and tree lines behind five tall
+// stone-walled terraces with stairs between levels, a waterwheel
+// brook flowing downhill, eighteen crops at five growth stages
+// (tall crops standing upright with layered crowns), buildings with
+// visible side faces, roof planes and long cast shadows, the farmer
+// with swinging tools, six animal kinds, the mill, the market and
+// weather. One sun, top-right, lights every face and shadow.
 
 import { CROPS, cropStageIndex } from './data-crops.js';
 import { ANIMALS, NEIGHBOURS, festivalOn, seasonOf } from './data-world.js';
@@ -125,6 +129,47 @@ function drawDropShadow(ctx, cx, cy, rx, ry, strength = 1) {
   ctx.beginPath(); ctx.ellipse(cx - rx * 0.06, cy - ry * 0.18, rx * 0.62, ry * 0.6, 0, 0, Math.PI * 2); ctx.fill();
 }
 
+// Long cast shadow thrown down-left from a building's base, opposite
+// the top-right sun: a soft parallelogram whose length grows with the
+// building's height, so tall structures visibly stand in space
+function drawLongShadow(ctx, x, baseY, w, height, strength = 1) {
+  const len = height * 0.42;
+  ctx.fillStyle = `rgba(46,32,10,${0.13 * strength})`;
+  ctx.beginPath();
+  ctx.moveTo(x, baseY);
+  ctx.lineTo(x + w, baseY);
+  ctx.lineTo(x + w - len, baseY + len * 0.34);
+  ctx.lineTo(x - len, baseY + len * 0.34);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = `rgba(46,32,10,${0.12 * strength})`;
+  ctx.beginPath(); ctx.ellipse(x + w / 2 - len * 0.2, baseY + 2, w * 0.52, 5, 0, 0, Math.PI * 2); ctx.fill();
+}
+
+// The visible right side face of a building: extruded up-right from
+// the front wall's right edge in a mid shade (the sun grazes it),
+// with a lit top edge. This one parallelogram is what turns a flat
+// rectangle into a building with depth
+function drawSideFace(ctx, x, y, w, h, depth, color, edgeColor) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x + w, y);
+  ctx.lineTo(x + w + depth, y - depth * 0.5);
+  ctx.lineTo(x + w + depth, y + h - depth * 0.5);
+  ctx.lineTo(x + w, y + h);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = edgeColor;
+  ctx.lineWidth = 2.2;
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,244,214,0.65)';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(x + w + depth, y - depth * 0.5);
+  ctx.lineTo(x + w + depth, y + h - depth * 0.5);
+  ctx.stroke();
+}
+
 // Crisp world label: a pale halo stroked behind the glyphs keeps text
 // readable over grass and soil at any size without a panel behind it
 function drawHaloText(ctx, text, x, y, fill = '#4a2f16') {
@@ -204,51 +249,101 @@ export function drawSkyAndHills(ctx, state, t) {
   ctx.strokeStyle = '#e8a91c'; ctx.lineWidth = 2.6; ctx.stroke();
   ctx.fillStyle = 'rgba(255,255,255,0.55)';
   ctx.beginPath(); ctx.arc(sunX - 10, sunY - 10, 8, 0, Math.PI * 2); ctx.fill();
-  // drifting clouds
-  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  // drifting clouds in two parallax layers: small pale far clouds
+  // high up, larger near clouds with shaded bellies drifting faster —
+  // the size and speed difference is what makes the sky feel deep
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  for (let i = 0; i < 4; i++) {
+    const cx = ((i * 340 + t * 3) % (VIEW_W + 200)) - 100;
+    const cy = 26 + (i % 2) * 16;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 13, 0, Math.PI * 2);
+    ctx.arc(cx + 15, cy + 3, 10, 0, Math.PI * 2);
+    ctx.arc(cx - 15, cy + 3, 9, 0, Math.PI * 2);
+    ctx.fill();
+  }
   for (let i = 0; i < 5; i++) {
-    const cx = ((i * 280 + t * 6) % (VIEW_W + 160)) - 80;
-    const cy = 34 + (i % 3) * 22;
+    const cx = ((i * 280 + t * 7) % (VIEW_W + 180)) - 90;
+    const cy = 44 + (i % 3) * 24;
+    ctx.fillStyle = 'rgba(196,216,232,0.55)';
+    ctx.beginPath();
+    ctx.arc(cx, cy + 5, 22, 0, Math.PI * 2);
+    ctx.arc(cx + 24, cy + 9, 17, 0, Math.PI * 2);
+    ctx.arc(cx - 24, cy + 10, 15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
     ctx.beginPath();
     ctx.arc(cx, cy, 22, 0, Math.PI * 2);
     ctx.arc(cx + 24, cy + 4, 17, 0, Math.PI * 2);
     ctx.arc(cx - 24, cy + 5, 15, 0, Math.PI * 2);
     ctx.fill();
   }
-  // rolling hills in two layers: a pale far ridge and a nearer one
-  // with a sunlit crest line and a shaded foot, so the horizon has
-  // depth instead of one flat silhouette
-  ctx.fillStyle = season.id === 'winter' ? '#e6f0f6' : '#c2e39a';
+  // rolling hills in three parallax layers: a pale far ridge, a mid
+  // ridge carrying a tree line, and a saturated near ridge with a
+  // sunlit crest and shaded foot — aerial perspective (pale and
+  // small far away, rich and large near) gives the horizon real depth
+  const winterSky = season.id === 'winter';
+  ctx.fillStyle = winterSky ? '#eef5fa' : '#d8efc0';
   ctx.beginPath();
-  ctx.moveTo(0, 176);
-  ctx.quadraticCurveTo(340, 104, 660, 158);
-  ctx.quadraticCurveTo(960, 206, VIEW_W, 140);
+  ctx.moveTo(0, 168);
+  ctx.quadraticCurveTo(360, 92, 680, 146);
+  ctx.quadraticCurveTo(980, 192, VIEW_W, 128);
   ctx.lineTo(VIEW_W, VIEW_H);
   ctx.lineTo(0, VIEW_H);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = season.id === 'winter' ? '#dcebf3' : '#a5d66d';
+  // far tree line: tiny pale silhouettes riding the far ridge
+  ctx.fillStyle = winterSky ? 'rgba(170,200,220,0.8)' : 'rgba(140,190,110,0.75)';
+  for (let i = 0; i < 26; i++) {
+    const tx = 18 + i * 50 + hash2(i, 7) * 22;
+    const ty = 150 - Math.sin(i * 0.7) * 16 + hash2(3, i) * 8;
+    ctx.beginPath(); ctx.arc(tx, ty, 5.5 + hash2(i, 11) * 3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(tx - 1, ty + 3, 2, 5);
+  }
+  ctx.fillStyle = winterSky ? '#e2eef6' : '#bde08e';
   ctx.beginPath();
-  ctx.moveTo(0, 190);
-  ctx.quadraticCurveTo(300, 120, 620, 178);
-  ctx.quadraticCurveTo(920, 228, VIEW_W, 160);
+  ctx.moveTo(0, 182);
+  ctx.quadraticCurveTo(320, 112, 640, 168);
+  ctx.quadraticCurveTo(940, 214, VIEW_W, 146);
+  ctx.lineTo(VIEW_W, VIEW_H);
+  ctx.lineTo(0, VIEW_H);
+  ctx.closePath();
+  ctx.fill();
+  // mid tree line: rounder crowns with a lit top, still soft
+  for (let i = 0; i < 14; i++) {
+    const tx = 30 + i * 94 + hash2(i, 21) * 30;
+    const ty = 172 - Math.sin(i * 0.9 + 1) * 14 + hash2(5, i) * 8;
+    ctx.fillStyle = winterSky ? '#cfe2ef' : '#8fce5e';
+    ctx.beginPath(); ctx.arc(tx, ty, 9 + hash2(i, 31) * 4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(tx - 7, ty + 4, 6.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(tx + 7, ty + 4, 6.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = winterSky ? 'rgba(255,255,255,0.9)' : 'rgba(215,248,175,0.85)';
+    ctx.beginPath(); ctx.arc(tx - 2, ty - 4, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = winterSky ? '#a9c2d4' : '#7a5a3d';
+    ctx.fillRect(tx - 1.4, ty + 7, 2.8, 7);
+  }
+  ctx.fillStyle = winterSky ? '#dcebf3' : '#a5d66d';
+  ctx.beginPath();
+  ctx.moveTo(0, 196);
+  ctx.quadraticCurveTo(300, 128, 620, 184);
+  ctx.quadraticCurveTo(920, 232, VIEW_W, 166);
   ctx.lineTo(VIEW_W, VIEW_H);
   ctx.lineTo(0, VIEW_H);
   ctx.closePath();
   ctx.fill();
   // lit crest along the near ridge, then its shaded foot
-  ctx.strokeStyle = season.id === 'winter' ? 'rgba(255,255,255,0.95)' : 'rgba(230,250,190,0.9)';
+  ctx.strokeStyle = winterSky ? 'rgba(255,255,255,0.95)' : 'rgba(230,250,190,0.9)';
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(0, 190);
-  ctx.quadraticCurveTo(300, 120, 620, 178);
-  ctx.quadraticCurveTo(920, 228, VIEW_W, 160);
+  ctx.moveTo(0, 196);
+  ctx.quadraticCurveTo(300, 128, 620, 184);
+  ctx.quadraticCurveTo(920, 232, VIEW_W, 166);
   ctx.stroke();
-  const footGrad = ctx.createLinearGradient(0, 196, 0, 252);
+  const footGrad = ctx.createLinearGradient(0, 202, 0, 254);
   footGrad.addColorStop(0, 'rgba(70,110,40,0.20)');
   footGrad.addColorStop(1, 'rgba(70,110,40,0)');
   ctx.fillStyle = footGrad;
-  ctx.fillRect(0, 196, VIEW_W, 56);
+  ctx.fillRect(0, 202, VIEW_W, 52);
   ctx.fillStyle = season.grass;
   ctx.fillRect(0, 250, VIEW_W, VIEW_H - 250);
   // layered grass texture over every meadow area — tufts of blades in
@@ -273,21 +368,60 @@ export function drawSkyAndHills(ctx, state, t) {
 
 export function drawFarmhouse(ctx, state, t) {
   // sits fully below the top HUD bar (panel ends at y=54): roof peak at
-  // y=78 and smoke capped above it, so nothing is clipped by the bar
+  // y=78 and smoke capped above it, so nothing is clipped by the bar.
+  // Built as a volume, not a flat cut-out: a right side wall extruded
+  // up-right, a sunlit roof plane over it, and a long shadow thrown
+  // down-left — the house stands in the same light as everything else
   const x = 36, y = 84;
-  drawDropShadow(ctx, x + 76, y + 112, 92, 11, 1.15);
+  const D = 26; // extrusion depth of the side face
+  drawLongShadow(ctx, x - 6, y + 110, 168, 108, 1.1);
+  drawDropShadow(ctx, x + 84, y + 112, 100, 11, 1.1);
+  // side wall first (behind the front wall's right edge)
+  drawSideFace(ctx, x, y + 30, 150, 78, D, '#e8d3ac', '#8a5a33');
+  // side window catching the light
+  ctx.fillStyle = '#ffe9a8';
+  ctx.beginPath();
+  ctx.moveTo(x + 160, y + 52); ctx.lineTo(x + 172, y + 46); ctx.lineTo(x + 172, y + 66); ctx.lineTo(x + 160, y + 72);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 1.8; ctx.stroke();
   ctx.fillStyle = '#f7e8c9';
   ctx.fillRect(x, y + 30, 150, 78);
-  // shaded right wall and a crisp outline so the house stands solid
-  ctx.fillStyle = 'rgba(160,110,60,0.20)';
-  ctx.fillRect(x + 118, y + 30, 32, 78);
+  // gentle shade gathering toward the shadowed left of the front wall
+  const wallShade = ctx.createLinearGradient(x, y + 30, x + 150, y + 30);
+  wallShade.addColorStop(0, 'rgba(160,110,60,0.16)');
+  wallShade.addColorStop(0.45, 'rgba(160,110,60,0)');
+  wallShade.addColorStop(1, 'rgba(255,250,230,0.14)');
+  ctx.fillStyle = wallShade;
+  ctx.fillRect(x, y + 30, 150, 78);
   ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 2.6;
   ctx.strokeRect(x, y + 30, 150, 78);
+  // roof volume: the sun-facing right slope as a bright plane running
+  // back to the ridge, then the front gable slope over it
+  ctx.fillStyle = '#d96f47';
+  ctx.beginPath();
+  ctx.moveTo(x + 75, y - 6); ctx.lineTo(x + 75 + D, y - 6 - D * 0.5);
+  ctx.lineTo(x + 160 + D, y + 34 - D * 0.5); ctx.lineTo(x + 160, y + 34);
+  ctx.closePath(); ctx.fill();
+  // shingle courses running down the slope, parallel to the ridge
+  ctx.strokeStyle = 'rgba(120,45,20,0.4)'; ctx.lineWidth = 1.8;
+  for (const k of [0.38, 0.68]) {
+    ctx.beginPath();
+    ctx.moveTo(x + 75 + 85 * k, y - 6 + 40 * k);
+    ctx.lineTo(x + 75 + D + 85 * k, y - 6 - D * 0.5 + 40 * k);
+    ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(255,200,160,0.25)';
+  ctx.beginPath();
+  ctx.moveTo(x + 75, y - 6); ctx.lineTo(x + 75 + D, y - 6 - D * 0.5);
+  ctx.lineTo(x + 75 + D + 30, y - 6 - D * 0.5 + 14); ctx.lineTo(x + 105, y + 8);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#ffb08a'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(x + 75, y - 6); ctx.lineTo(x + 75 + D, y - 6 - D * 0.5); ctx.stroke();
   ctx.fillStyle = '#c65b39';
   ctx.beginPath();
   ctx.moveTo(x - 10, y + 34); ctx.lineTo(x + 75, y - 6); ctx.lineTo(x + 160, y + 34); ctx.closePath();
   ctx.fill();
-  // shingle rows and a sunlit ridge line on the roof
+  // shingle rows and a sunlit ridge line on the front slope
   ctx.strokeStyle = 'rgba(120,45,20,0.5)'; ctx.lineWidth = 2;
   for (const [rx, ry, rw] of [[x + 26, y + 22, 98], [x + 44, y + 12, 62]]) {
     ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx + rw, ry); ctx.stroke();
@@ -303,6 +437,11 @@ export function drawFarmhouse(ctx, state, t) {
     ctx.beginPath();
     ctx.moveTo(x - 10, y + 34); ctx.lineTo(x + 75, y - 6); ctx.lineTo(x + 160, y + 34);
     ctx.lineTo(x + 150, y + 34); ctx.lineTo(x + 75, y + 4); ctx.lineTo(x, y + 34);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x + 75, y - 6); ctx.lineTo(x + 75 + D, y - 6 - D * 0.5);
+    ctx.lineTo(x + 160 + D, y + 34 - D * 0.5); ctx.lineTo(x + 160, y + 34);
+    ctx.lineTo(x + 150, y + 34); ctx.lineTo(x + 75, y + 4);
     ctx.closePath(); ctx.fill();
   }
   ctx.fillStyle = '#8a5a33';
@@ -326,9 +465,18 @@ export function drawFarmhouse(ctx, state, t) {
     ctx.beginPath(); ctx.moveTo(wx + 4, y + 68); ctx.lineTo(wx + 10, y + 54); ctx.stroke();
     ctx.strokeStyle = '#8a5a33';
   }
-  // chimney smoke, animated, never rising into the HUD bar
+  // chimney with its own side face and cap, smoke animated above it,
+  // never rising into the HUD bar
+  drawSideFace(ctx, x + 118, y - 12, 16, 20, 7, '#96683f', '#5f3c1e');
   ctx.fillStyle = '#7a4a2b';
   ctx.fillRect(x + 118, y - 12, 16, 20);
+  ctx.strokeStyle = '#5f3c1e'; ctx.lineWidth = 1.6;
+  ctx.strokeRect(x + 118, y - 12, 16, 20);
+  ctx.fillStyle = '#a5713d';
+  ctx.beginPath();
+  ctx.moveTo(x + 116, y - 12); ctx.lineTo(x + 123, y - 15.5); ctx.lineTo(x + 143, y - 15.5); ctx.lineTo(x + 136, y - 12);
+  ctx.closePath(); ctx.fill();
+  ctx.stroke();
   ctx.fillStyle = 'rgba(255,255,255,0.75)';
   for (let i = 0; i < 3; i++) {
     const sy = y - 16 - ((t * 10 + i * 9) % 18);
@@ -405,8 +553,18 @@ export function drawCropStage(ctx, cropId, stage, cx, cy, t) {
   const crop = CROPS[cropId];
   if (!crop) return;
   const sway = Math.sin(t * 2 + cx * 0.05) * 1.5;
-  // soft ground shadow anchors the plant on its bed
+  // ground shadow anchors the plant on its bed; tall ripe crops throw
+  // a longer shadow down-left, matching their height like every other
+  // object under the same sun
   if (stage >= 1) {
+    const tallRipe = stage === 4 && (crop.fruit === 'grain' || crop.fruit === 'flower' || crop.fruit === 'cob' || crop.fruit === 'cluster');
+    if (tallRipe) {
+      ctx.fillStyle = 'rgba(40,24,8,0.16)';
+      ctx.beginPath();
+      ctx.moveTo(cx - 4, cy + 12); ctx.lineTo(cx + 10, cy + 12);
+      ctx.lineTo(cx - 8, cy + 19); ctx.lineTo(cx - 20, cy + 19);
+      ctx.closePath(); ctx.fill();
+    }
     ctx.fillStyle = 'rgba(40,24,8,0.22)';
     ctx.beginPath(); ctx.ellipse(cx + 2, cy + 11, 13 + stage * 1.6, 4.4, 0, 0, Math.PI * 2); ctx.fill();
   }
@@ -441,20 +599,35 @@ export function drawCropStage(ctx, cropId, stage, cx, cy, t) {
     return;
   }
   if (stage === 3) {
-    drawCanopy(ctx, crop, cx, cy, 1.06, sway);
+    // tall crops (grain, sunflower, corn, trellis fruit) stand up at
+    // flowering: a real stem lifts the canopy clear of the bed, so
+    // stage 3 already reads taller than the low leafy rosette while
+    // the blossoms keep it distinct from ripe fruit
+    const tall = crop.fruit === 'grain' || crop.fruit === 'flower' || crop.fruit === 'cob' || crop.fruit === 'cluster';
+    const lift = tall ? 9 : 0;
+    if (tall) {
+      ctx.strokeStyle = '#4c9440'; ctx.lineWidth = 4.4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(cx, cy + 12); ctx.quadraticCurveTo(cx + sway * 0.6, cy, cx + sway, cy - 12); ctx.stroke();
+      ctx.strokeStyle = 'rgba(30,80,20,0.45)'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(cx + 1.6, cy + 12); ctx.quadraticCurveTo(cx + 1.6 + sway * 0.6, cy, cx + 1.6 + sway, cy - 11); ctx.stroke();
+      drawLeaf(ctx, cx + sway * 0.4, cy + 2, 13, 5, Math.PI * 0.9, crop.leaf);
+      drawLeaf(ctx, cx + sway * 0.6, cy - 4, 12, 4.6, -Math.PI * 0.08, crop.leaf);
+    }
+    drawCanopy(ctx, crop, cx, cy - lift, 1.06, sway);
     // blossom: big five-petal flowers with golden centres standing
     // proud of the canopy, pink-rimmed so they read at small size
     for (const [dx, dy] of [[-10, -9], [9, -11], [0, -17], [-3, -2], [11, -1]]) {
+      const by = dy - lift;
       ctx.fillStyle = '#fff3f8';
       for (let p = 0; p < 5; p++) {
         const a = (p / 5) * Math.PI * 2;
-        ctx.beginPath(); ctx.arc(cx + dx + Math.cos(a) * 3.4, cy + dy + Math.sin(a) * 3.4, 2.9, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(cx + dx + Math.cos(a) * 3.4, cy + by + Math.sin(a) * 3.4, 2.9, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = 'rgba(220,120,160,0.55)';
         ctx.lineWidth = 1;
         ctx.stroke();
       }
       ctx.fillStyle = '#f2c94c';
-      ctx.beginPath(); ctx.arc(cx + dx, cy + dy, 2.3, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx + dx, cy + by, 2.3, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = 'rgba(180,130,20,0.6)';
       ctx.stroke();
     }
@@ -485,48 +658,84 @@ export function drawCropStage(ctx, cropId, stage, cx, cy, t) {
     ctx.strokeStyle = 'rgba(30,80,20,0.6)'; ctx.lineWidth = 1.4;
     ctx.strokeRect(cx - 3, cy - 14, 6, 7);
   } else if (crop.fruit === 'grain') {
-    // wheat / rice: fat golden heads with outlined grain kernels on
-    // upright stalks, taller than the canopy so ripe reads instantly
-    for (const [dx, lift] of [[-11, 0], [-3.5, 4], [3.5, 2], [11, 5]]) {
-      ctx.strokeStyle = '#b8932e'; ctx.lineWidth = 3.8;
-      ctx.beginPath(); ctx.moveTo(cx + dx, cy + 10); ctx.lineTo(cx + dx + sway, cy - 11 - lift); ctx.stroke();
-      ctx.fillStyle = crop.ripe;
-      ctx.beginPath(); ctx.ellipse(cx + dx + sway, cy - 15 - lift, 5.8, 7.6, 0, 0, Math.PI * 2); ctx.fill();
+    // wheat / rice: two ranks of fat golden heads on tall upright
+    // stalks — a darker back rank behind a bright front rank, so the
+    // stand has volume and ripe reads instantly from any distance
+    const drawHead = (hx, topY, shade) => {
+      ctx.fillStyle = shade;
+      ctx.beginPath(); ctx.ellipse(hx, topY, 5.8, 7.6, 0, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = 'rgba(140,100,15,0.6)'; ctx.lineWidth = 1.6; ctx.stroke();
       ctx.fillStyle = 'rgba(150,110,20,0.7)';
-      for (const ky of [-19.5, -15.5, -11.5]) {
-        ctx.beginPath(); ctx.ellipse(cx + dx + sway - 2, cy + ky - lift, 2, 2.6, 0.3, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.ellipse(cx + dx + sway + 2, cy + ky + 1.6 - lift, 2, 2.6, -0.3, 0, Math.PI * 2); ctx.fill();
+      for (const ky of [-4.5, -0.5, 3.5]) {
+        ctx.beginPath(); ctx.ellipse(hx - 2, topY + ky, 2, 2.6, 0.3, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(hx + 2, topY + ky + 1.6, 2, 2.6, -0.3, 0, Math.PI * 2); ctx.fill();
       }
       ctx.strokeStyle = 'rgba(180,140,40,0.9)'; ctx.lineWidth = 1.4;
       for (const awn of [-3, 0, 3]) {
-        ctx.beginPath(); ctx.moveTo(cx + dx + sway, cy - 21 - lift); ctx.lineTo(cx + dx + sway + awn, cy - 26 - lift); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(hx, topY - 6); ctx.lineTo(hx + awn, topY - 11); ctx.stroke();
       }
+    };
+    // back rank: taller, deeper gold, drawn first
+    for (const [dx, lift] of [[-7, 13], [4, 16]]) {
+      ctx.strokeStyle = '#a37f26'; ctx.lineWidth = 3.4;
+      ctx.beginPath(); ctx.moveTo(cx + dx, cy + 10); ctx.lineTo(cx + dx + sway, cy - 18 - lift); ctx.stroke();
+      drawHead(cx + dx + sway, cy - 22 - lift, '#d9a51f');
+    }
+    // front rank: bright heads in front, catching the sun
+    for (const [dx, lift] of [[-13, 6], [-4, 10], [6, 8], [14, 11]]) {
+      ctx.strokeStyle = '#b8932e'; ctx.lineWidth = 3.8;
+      ctx.beginPath(); ctx.moveTo(cx + dx, cy + 10); ctx.lineTo(cx + dx + sway, cy - 14 - lift); ctx.stroke();
+      drawHead(cx + dx + sway, cy - 18 - lift, crop.ripe);
     }
   } else if (crop.fruit === 'flower') {
-    // sunflower: tall stem, big outlined petal ring, dark seed disc
-    ctx.strokeStyle = crop.leaf; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.moveTo(cx, cy + 11); ctx.lineTo(cx + sway, cy - 13); ctx.stroke();
-    ctx.fillStyle = crop.ripe;
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      ctx.beginPath(); ctx.ellipse(cx + sway + Math.cos(a) * 12, cy - 20 + Math.sin(a) * 12, 6.4, 4.2, a, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = 'rgba(170,120,10,0.55)'; ctx.lineWidth = 1.2; ctx.stroke();
-    }
-    ctx.fillStyle = '#7a4a1e';
-    ctx.beginPath(); ctx.arc(cx + sway, cy - 20, 8.4, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(70,40,10,0.7)'; ctx.lineWidth = 1.6; ctx.stroke();
-    ctx.fillStyle = '#4a2c10';
-    for (const [dx, dy] of [[-3.6, -2.4], [2.4, -3.6], [0, 2.4], [-2.4, 3.6], [3.6, 2.4]]) {
-      ctx.beginPath(); ctx.arc(cx + sway + dx, cy - 20 + dy, 1.5, 0, Math.PI * 2); ctx.fill();
-    }
+    // sunflower: a tall stem with broad leaves, a smaller second head
+    // behind the main one, big outlined petal ring and dark seed disc
+    // — the tallest silhouette in the field, unmistakable when ripe
+    const drawHead = (hx, hy, s, petal) => {
+      ctx.fillStyle = petal;
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        ctx.beginPath(); ctx.ellipse(hx + Math.cos(a) * 12 * s, hy + Math.sin(a) * 12 * s, 6.4 * s, 4.2 * s, a, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(170,120,10,0.55)'; ctx.lineWidth = 1.2; ctx.stroke();
+      }
+      ctx.fillStyle = '#7a4a1e';
+      ctx.beginPath(); ctx.arc(hx, hy, 8.4 * s, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(70,40,10,0.7)'; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.fillStyle = '#4a2c10';
+      for (const [dx, dy] of [[-3.6, -2.4], [2.4, -3.6], [0, 2.4], [-2.4, 3.6], [3.6, 2.4]]) {
+        ctx.beginPath(); ctx.arc(hx + dx * s, hy + dy * s, 1.5 * s, 0, Math.PI * 2); ctx.fill();
+      }
+    };
+    ctx.strokeStyle = '#4c9440'; ctx.lineWidth = 3.4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(cx - 9, cy + 11); ctx.quadraticCurveTo(cx - 10, cy - 8, cx - 11 + sway, cy - 22); ctx.stroke();
+    drawHead(cx - 11 + sway, cy - 27, 0.62, '#e8a91c');
+    ctx.strokeStyle = crop.leaf; ctx.lineWidth = 4.4;
+    ctx.beginPath(); ctx.moveTo(cx + 2, cy + 11); ctx.quadraticCurveTo(cx + 2 + sway * 0.5, cy - 6, cx + 3 + sway, cy - 21); ctx.stroke();
+    drawLeaf(ctx, cx + 2 + sway * 0.4, cy - 2, 15, 6, Math.PI * 0.92, crop.leaf);
+    drawLeaf(ctx, cx + 3 + sway * 0.6, cy - 10, 13, 5.4, -Math.PI * 0.06, crop.leaf);
+    drawHead(cx + 3 + sway, cy - 29, 1, crop.ripe);
   } else if (crop.fruit === 'cluster') {
-    // grape: trellis posts with two heavy hanging purple bunches,
-    // every berry outlined so the bunch keeps its shape when small
+    // grape: a trellis with real depth — back posts offset up-right
+    // behind the front frame, a leafy canopy draped over the top bar,
+    // and two heavy hanging bunches, every berry outlined so the
+    // bunch keeps its shape when small
+    ctx.strokeStyle = 'rgba(122,74,43,0.55)'; ctx.lineWidth = 2.8;
+    ctx.beginPath(); ctx.moveTo(cx - 10, cy + 7); ctx.lineTo(cx - 10, cy - 19); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx + 20, cy + 7); ctx.lineTo(cx + 20, cy - 19); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx - 10, cy - 18); ctx.lineTo(cx + 20, cy - 18); ctx.stroke();
     ctx.strokeStyle = '#7a4a2b'; ctx.lineWidth = 3.2;
     ctx.beginPath(); ctx.moveTo(cx - 15, cy + 10); ctx.lineTo(cx - 15, cy - 16); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(cx + 15, cy + 10); ctx.lineTo(cx + 15, cy - 16); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(cx - 15, cy - 15); ctx.lineTo(cx + 15, cy - 15); ctx.stroke();
+    ctx.strokeStyle = 'rgba(90,55,30,0.7)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(cx - 15, cy - 16); ctx.lineTo(cx - 10, cy - 19); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx + 15, cy - 16); ctx.lineTo(cx + 20, cy - 19); ctx.stroke();
+    // vine canopy over the bar: layered leaves with a lit top edge
+    for (const [lx, ly, ls] of [[-13, -19, 0.8], [-4, -23, 0.95], [5, -23, 0.95], [14, -19, 0.8]]) {
+      drawLeaf(ctx, cx + lx, cy + ly, 13 * ls, 6 * ls, -Math.PI / 2 + lx * 0.03, crop.leaf);
+    }
+    ctx.fillStyle = 'rgba(200,240,160,0.5)';
+    ctx.beginPath(); ctx.ellipse(cx, cy - 24, 13, 3.4, 0, 0, Math.PI * 2); ctx.fill();
     for (const bx of [-8, 8]) {
       for (const [dx, dy, r] of [[0, -9, 5.4], [-5.2, -3.4, 5.2], [5.2, -3.4, 5.2], [-2.6, 2.8, 5], [2.6, 2.8, 5], [0, 8.4, 4.4]]) {
         ctx.fillStyle = crop.ripe;
@@ -554,12 +763,25 @@ export function drawCropStage(ctx, cropId, stage, cx, cy, t) {
       ctx.beginPath(); ctx.moveTo(cx + bx, cy); ctx.lineTo(cx + bx + sway, cy - 11); ctx.stroke();
     }
   } else if (crop.fruit === 'cob') {
-    // corn: tall stalk, two big yellow cobs in green husks
-    ctx.strokeStyle = crop.leaf; ctx.lineWidth = 4.2;
-    ctx.beginPath(); ctx.moveTo(cx, cy + 11); ctx.lineTo(cx + sway, cy - 22); ctx.stroke();
-    ctx.lineWidth = 2.8;
-    ctx.beginPath(); ctx.moveTo(cx, cy - 4); ctx.quadraticCurveTo(cx - 16, cy - 8, cx - 18, cy - 20); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(cx, cy - 11); ctx.quadraticCurveTo(cx + 16, cy - 15, cx + 18, cy - 26); ctx.stroke();
+    // corn: a tall stalk with layered arching leaves and a tassel,
+    // two big yellow cobs in green husks — volume from the leaf
+    // layers wrapping the stalk at three heights
+    ctx.strokeStyle = crop.leaf; ctx.lineWidth = 4.6;
+    ctx.beginPath(); ctx.moveTo(cx, cy + 11); ctx.lineTo(cx + sway, cy - 30); ctx.stroke();
+    ctx.strokeStyle = 'rgba(30,80,20,0.4)'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(cx + 1.8, cy + 11); ctx.lineTo(cx + 1.8 + sway, cy - 29); ctx.stroke();
+    ctx.strokeStyle = '#d9c25a'; ctx.lineWidth = 1.8;
+    for (const tx2 of [-3.4, 0, 3.4]) {
+      ctx.beginPath(); ctx.moveTo(cx + sway, cy - 30); ctx.lineTo(cx + sway + tx2, cy - 37); ctx.stroke();
+    }
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = crop.leaf;
+    ctx.beginPath(); ctx.moveTo(cx, cy + 4); ctx.quadraticCurveTo(cx - 17, cy, cx - 20, cy - 13); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx, cy - 3); ctx.quadraticCurveTo(cx + 17, cy - 7, cx + 20, cy - 19); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx, cy - 11); ctx.quadraticCurveTo(cx - 15, cy - 16, cx - 17, cy - 27); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx, cy - 18); ctx.quadraticCurveTo(cx + 14, cy - 22, cx + 16, cy - 32); ctx.stroke();
+    ctx.strokeStyle = 'rgba(200,240,160,0.55)'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(cx, cy - 12); ctx.quadraticCurveTo(cx - 14, cy - 17, cx - 16, cy - 27); ctx.stroke();
     for (const [bx, by, tilt] of [[-8, -6, 0.22], [9, -12, -0.22]]) {
       ctx.save();
       ctx.translate(cx + bx, cy + by);
@@ -666,28 +888,54 @@ export function drawCropStage(ctx, cropId, stage, cx, cy, t) {
 export function drawTerraces(ctx, state, t) {
   const open = unlockedRows(state);
   const { season } = seasonOf(state.day);
+  // Pass A — the retaining walls, drawn before any crop so plants on
+  // the level above stand in front of the wall's cap, the way they
+  // would on a real terrace edge. Each wall is a tall stone face:
+  // two courses of blocks with offset joints over an earth band, a
+  // bright cap ledge on top, and a shadow line under the cap
+  for (let terrace = 0; terrace < 5; terrace++) {
+    const y = FIELD_Y + terrace * 2 * TILE_H;
+    const wallX = FIELD_X - 8;
+    const wallW = GRID_COLS * TILE_W + 16;
+    const wallGrad = ctx.createLinearGradient(0, y - 15, 0, y + 3);
+    wallGrad.addColorStop(0, '#d8c8a6');
+    wallGrad.addColorStop(0.55, '#b39d74');
+    wallGrad.addColorStop(1, '#8a7550');
+    ctx.fillStyle = wallGrad;
+    ctx.fillRect(wallX, y - 15, wallW, 18);
+    // earth band at the wall's foot, where stone meets soil
+    ctx.fillStyle = '#6d5433';
+    ctx.fillRect(wallX, y - 1.5, wallW, 4.5);
+    ctx.fillStyle = 'rgba(240,220,180,0.35)';
+    ctx.fillRect(wallX, y - 1.5, wallW, 1.2);
+    // two stone courses: horizontal bed joint, vertical joints offset
+    // between courses like real masonry
+    ctx.strokeStyle = 'rgba(90,70,40,0.6)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(wallX, y - 7.5); ctx.lineTo(wallX + wallW, y - 7.5); ctx.stroke();
+    for (let bx = wallX + 6; bx < wallX + wallW - 4; bx += 28) {
+      ctx.beginPath(); ctx.moveTo(bx, y - 14); ctx.lineTo(bx, y - 7.5); ctx.stroke();
+    }
+    for (let bx = wallX + 20; bx < wallX + wallW - 4; bx += 28) {
+      ctx.beginPath(); ctx.moveTo(bx, y - 7.5); ctx.lineTo(bx, y - 1.5); ctx.stroke();
+    }
+    // stone speckle so the face reads as rock, not flat paint
+    for (let i = 0; i < 46; i++) {
+      const sx = wallX + 6 + hash2(terrace * 31 + i, i * 7) * (wallW - 12);
+      const sy = y - 13 + hash2(i * 13, terrace * 17) * 10;
+      ctx.fillStyle = i % 2 ? 'rgba(255,246,220,0.35)' : 'rgba(80,60,30,0.28)';
+      ctx.beginPath(); ctx.ellipse(sx, sy, 2.4, 1.3, 0.3, 0, Math.PI * 2); ctx.fill();
+    }
+    // cap ledge: sunlit top slab with an overhang shadow beneath it
+    ctx.fillStyle = '#efe3c2';
+    ctx.fillRect(wallX - 1.5, y - 17.5, wallW + 3, 3.4);
+    ctx.fillStyle = 'rgba(255,252,240,0.9)';
+    ctx.fillRect(wallX - 1.5, y - 17.5, wallW + 3, 1.4);
+    ctx.fillStyle = 'rgba(60,40,15,0.4)';
+    ctx.fillRect(wallX, y - 14.1, wallW, 1.8);
+  }
   for (let row = 0; row < GRID_ROWS; row++) {
     const y = FIELD_Y + row * TILE_H;
-    // terrace retaining wall every two rows: a stone face with block
-    // joints, a sunlit top rim and a shadow thrown onto the level
-    // below — the elevation cue that makes the field read as stacked
-    // terraces in 2.5D instead of one flat grid
-    if (row % 2 === 0) {
-      const wallGrad = ctx.createLinearGradient(0, y - 9, 0, y + 3);
-      wallGrad.addColorStop(0, '#cdbb9c');
-      wallGrad.addColorStop(1, '#9a8663');
-      ctx.fillStyle = wallGrad;
-      ctx.fillRect(FIELD_X - 8, y - 9, GRID_COLS * TILE_W + 16, 12);
-      ctx.fillStyle = '#e8dcc0';
-      ctx.fillRect(FIELD_X - 8, y - 9, GRID_COLS * TILE_W + 16, 2.6);
-      ctx.strokeStyle = 'rgba(90,70,40,0.55)';
-      ctx.lineWidth = 1.6;
-      for (let bx = FIELD_X - 8; bx < FIELD_X + GRID_COLS * TILE_W + 8; bx += 28) {
-        ctx.beginPath(); ctx.moveTo(bx, y - 6.5); ctx.lineTo(bx, y + 3); ctx.stroke();
-      }
-      ctx.fillStyle = 'rgba(60,40,15,0.35)';
-      ctx.fillRect(FIELD_X - 8, y + 0.5, GRID_COLS * TILE_W + 16, 2.5);
-    }
     for (let col = 0; col < GRID_COLS; col++) {
       const p = plotAt(state, col, row);
       const x = FIELD_X + col * TILE_W;
@@ -700,27 +948,53 @@ export function drawTerraces(ctx, state, t) {
         drawGrassTuft(ctx, x + 12 + hash2(col, row) * 8, y + 34, 0.9, t, season.id === 'winter');
         drawGrassTuft(ctx, x + 38 + hash2(row, col) * 8, y + 16, 0.8, t, season.id === 'winter');
         if ((col + row) % 2 === 0) {
-          drawDropShadow(ctx, cx, cy + 13, 15, 4, 0.9);
+          // young fruit tree with volume: a shaded trunk rising to a
+          // crown of layered spheres — dark belly, mid body, lit top —
+          // throwing a real cast shadow, so even the locked orchard
+          // rows stand up off the ground
+          ctx.fillStyle = 'rgba(46,32,10,0.18)';
+          ctx.beginPath();
+          ctx.moveTo(cx - 2, cy + 14); ctx.lineTo(cx + 6, cy + 14);
+          ctx.lineTo(cx - 6, cy + 19); ctx.lineTo(cx - 14, cy + 19);
+          ctx.closePath(); ctx.fill();
+          drawDropShadow(ctx, cx, cy + 14, 15, 4, 0.9);
           ctx.fillStyle = '#7a4a2b';
-          ctx.fillRect(cx - 2.4, cy + 2, 4.8, 11);
-          ctx.fillStyle = season.id === 'winter' ? '#dfeef5' : season.id === 'autumn' ? '#e07b2e' : '#57a83e';
-          ctx.beginPath(); ctx.arc(cx, cy - 4, 12, 0, Math.PI * 2); ctx.fill();
-          ctx.beginPath(); ctx.arc(cx - 9, cy + 1, 8.2, 0, Math.PI * 2); ctx.fill();
-          ctx.beginPath(); ctx.arc(cx + 9, cy + 1, 8.2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillRect(cx - 2.6, cy + 1, 5.2, 13);
+          ctx.fillStyle = 'rgba(255,230,190,0.4)';
+          ctx.fillRect(cx + 0.6, cy + 1, 1.8, 13);
+          ctx.strokeStyle = 'rgba(70,40,15,0.55)'; ctx.lineWidth = 1.2;
+          ctx.strokeRect(cx - 2.6, cy + 1, 5.2, 13);
+          const crownDark = season.id === 'winter' ? '#cfe2ef' : season.id === 'autumn' ? '#c45f1d' : '#3d8a2c';
+          const crownMid = season.id === 'winter' ? '#dfeef5' : season.id === 'autumn' ? '#e07b2e' : '#57a83e';
+          const crownLit = season.id === 'winter' ? '#ffffff' : season.id === 'autumn' ? '#f5a13c' : '#7cc94e';
+          ctx.fillStyle = crownDark;
+          ctx.beginPath(); ctx.arc(cx, cy - 1, 13.5, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(cx - 10, cy + 3, 9, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(cx + 10, cy + 3, 9, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = crownMid;
+          ctx.beginPath(); ctx.arc(cx, cy - 5, 12, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(cx - 9, cy, 8.2, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(cx + 9, cy, 8.2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = crownLit;
+          ctx.beginPath(); ctx.arc(cx - 2, cy - 9, 7.5, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(cx + 6, cy - 5, 5.5, 0, Math.PI * 2); ctx.fill();
           ctx.strokeStyle = season.id === 'winter' ? 'rgba(150,180,205,0.7)' : 'rgba(30,80,20,0.5)';
           ctx.lineWidth = 1.5;
-          ctx.beginPath(); ctx.arc(cx, cy - 4, 12, 0, Math.PI * 2); ctx.stroke();
-          // sunlit rim on the crown
-          ctx.strokeStyle = season.id === 'winter' ? 'rgba(255,255,255,0.9)' : 'rgba(200,240,160,0.8)';
+          ctx.beginPath(); ctx.arc(cx, cy - 5, 12, 0, Math.PI * 2); ctx.stroke();
+          // sunlit rim on the crown's sun side
+          ctx.strokeStyle = season.id === 'winter' ? 'rgba(255,255,255,0.95)' : 'rgba(220,250,180,0.85)';
           ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.arc(cx, cy - 4, 12, -2.5, -0.6); ctx.stroke();
+          ctx.beginPath(); ctx.arc(cx, cy - 5, 12, -2.5, -0.6); ctx.stroke();
           if (season.id !== 'winter') {
             ctx.fillStyle = '#f03324';
-            for (const [dx, dy] of [[-6, -6], [4, -9], [0, -1], [7, -3]]) {
+            for (const [dx, dy] of [[-6, -8], [4, -11], [0, -3], [7, -5], [-3, -13]]) {
               ctx.beginPath(); ctx.arc(cx + dx, cy + dy, 2.7, 0, Math.PI * 2); ctx.fill();
               ctx.strokeStyle = 'rgba(120,15,8,0.55)';
               ctx.lineWidth = 1;
               ctx.stroke();
+              ctx.fillStyle = 'rgba(255,255,255,0.5)';
+              ctx.beginPath(); ctx.arc(cx + dx - 0.9, cy + dy - 0.9, 0.9, 0, Math.PI * 2); ctx.fill();
+              ctx.fillStyle = '#f03324';
             }
           }
         } else {
@@ -847,21 +1121,72 @@ export function drawTerraces(ctx, state, t) {
         }
       }
     }
-    // soft shadow the retaining wall throws onto the level below,
-    // painted over the tile tops so the step between terraces reads
-    if (row % 2 === 0) {
-      const castGrad = ctx.createLinearGradient(0, y + 2, 0, y + 11);
-      castGrad.addColorStop(0, 'rgba(50,34,10,0.30)');
-      castGrad.addColorStop(1, 'rgba(50,34,10,0)');
-      ctx.fillStyle = castGrad;
-      ctx.fillRect(FIELD_X - 6, y + 2, GRID_COLS * TILE_W + 12, 9);
+  }
+  // Pass C — elevation cues over the finished beds: each wall throws
+  // a soft shadow onto the level below, and a wooden stair flight at
+  // the field's left edge climbs every wall, so the five levels read
+  // as real stacked ground a farmer walks between
+  for (let terrace = 0; terrace < 5; terrace++) {
+    const y = FIELD_Y + terrace * 2 * TILE_H;
+    const castGrad = ctx.createLinearGradient(0, y + 2, 0, y + 15);
+    castGrad.addColorStop(0, 'rgba(50,34,10,0.38)');
+    castGrad.addColorStop(1, 'rgba(50,34,10,0)');
+    ctx.fillStyle = castGrad;
+    ctx.fillRect(FIELD_X - 6, y + 2, GRID_COLS * TILE_W + 12, 13);
+    // stair flight in profile against the wall: a stepped silhouette
+    // descending left to right, extruded back for thickness, with lit
+    // treads, shadowed risers and a handrail — the shape reads as
+    // "stairs" at a glance, at any size
+    const sx = FIELD_X + 2;
+    const treadW = 13;
+    const riserH = 4.6;
+    const topY = y - 14;
+    const baseY = y + 4.4;
+    const stairPath = (ox, oy) => {
+      ctx.beginPath();
+      ctx.moveTo(sx + ox, baseY + oy);
+      ctx.lineTo(sx + ox, topY + oy);
+      for (let step = 0; step < 4; step++) {
+        ctx.lineTo(sx + ox + (step + 1) * treadW, topY + oy + step * riserH);
+        ctx.lineTo(sx + ox + (step + 1) * treadW, topY + oy + (step + 1) * riserH);
+      }
+      ctx.lineTo(sx + ox + 4 * treadW, baseY + oy);
+      ctx.closePath();
+    };
+    ctx.fillStyle = 'rgba(50,34,10,0.28)';
+    ctx.beginPath(); ctx.ellipse(sx + 28, baseY + 3, 30, 3.6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#8a5f3a';
+    stairPath(5, -3);
+    ctx.fill();
+    ctx.fillStyle = '#c9a35f';
+    stairPath(0, 0);
+    ctx.fill();
+    ctx.strokeStyle = '#7a4a2b'; ctx.lineWidth = 1.8;
+    stairPath(0, 0);
+    ctx.stroke();
+    for (let step = 0; step < 4; step++) {
+      const tx2 = sx + step * treadW;
+      const ty2 = topY + step * riserH;
+      ctx.fillStyle = 'rgba(255,244,214,0.8)';
+      ctx.fillRect(tx2, ty2, treadW, 1.7);
+      ctx.fillStyle = 'rgba(90,60,25,0.45)';
+      ctx.fillRect(tx2 + treadW - 1.8, ty2, 1.8, riserH);
     }
+    // handrail: posts at the top and bottom steps, rail between
+    ctx.strokeStyle = '#7a4a2b'; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(sx + 3, topY); ctx.lineTo(sx + 3, topY - 9); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(sx + 4 * treadW - 3, baseY); ctx.lineTo(sx + 4 * treadW - 3, baseY - 9); ctx.stroke();
+    ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(sx + 3, topY - 9); ctx.lineTo(sx + 4 * treadW - 3, baseY - 9); ctx.stroke();
+    ctx.fillStyle = '#8a5a33';
+    ctx.beginPath(); ctx.arc(sx + 3, topY - 10, 2.8, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(sx + 4 * treadW - 3, baseY - 10, 2.8, 0, Math.PI * 2); ctx.fill();
   }
   // terrace numbers carved on each retaining wall, so the five
   // stacked levels count themselves at a glance
   ctx.font = 'bold 10.5px system-ui, sans-serif';
   for (let terrace = 0; terrace < 5; terrace++) {
-    const wallY = FIELD_Y + terrace * 2 * TILE_H - 9;
+    const wallY = FIELD_Y + terrace * 2 * TILE_H - 11.5;
     ctx.fillStyle = 'rgba(255,243,205,0.92)';
     roundRect(ctx, FIELD_X + GRID_COLS * TILE_W - 76, wallY, 74, 12, 3); ctx.fill();
     ctx.fillStyle = '#5b3a1e';
@@ -967,7 +1292,13 @@ export function drawFarmer(ctx, state, t) {
   ctx.scale(1.3, 1.3);
   ctx.translate(-f.x, -(f.y + 26));
   const x = f.x, y = f.y + bob * 0.4;
-  // contact shadow: soft cast plus a dark core under the boots
+  // cast shadow stretching down-left from the boots, plus the dark
+  // contact core — the farmer stands on the ground, not in front of it
+  ctx.fillStyle = 'rgba(46,32,10,0.15)';
+  ctx.beginPath();
+  ctx.moveTo(x - 8, y + 26); ctx.lineTo(x + 9, y + 26);
+  ctx.lineTo(x - 6, y + 34); ctx.lineTo(x - 22, y + 34);
+  ctx.closePath(); ctx.fill();
   ctx.fillStyle = 'rgba(46,32,10,0.22)';
   ctx.beginPath(); ctx.ellipse(x - 3, y + 27, 17, 5.4, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = 'rgba(46,32,10,0.3)';
@@ -982,10 +1313,17 @@ export function drawFarmer(ctx, state, t) {
   ctx.fillStyle = '#5d3c22';
   ctx.fillRect(x - 10.5, y + 22, 10, 5.4);
   ctx.fillRect(x + 0.5, y + 22, 10, 5.4);
-  // shirt and overalls, outlined so the silhouette stays crisp
+  // shirt and overalls, outlined so the silhouette stays crisp;
+  // the shadowed left side and lit right shoulder turn the flat
+  // body toward the sun in a 3/4 feel
   ctx.fillStyle = '#f0512f';
   roundRect(ctx, x - 12.5, y - 14.5, 25, 25, 6); ctx.fill();
-  ctx.strokeStyle = 'rgba(120,30,12,0.65)'; ctx.lineWidth = 1.8; ctx.stroke();
+  ctx.fillStyle = 'rgba(120,30,12,0.28)';
+  roundRect(ctx, x - 12.5, y - 14.5, 8, 25, 6); ctx.fill();
+  ctx.fillStyle = 'rgba(255,200,160,0.5)';
+  ctx.beginPath(); ctx.ellipse(x + 7, y - 11, 5.4, 3, -0.4, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(120,30,12,0.65)'; ctx.lineWidth = 1.8;
+  roundRect(ctx, x - 12.5, y - 14.5, 25, 25, 6); ctx.stroke();
   ctx.fillStyle = '#4a58b0';
   ctx.fillRect(x - 9, y - 2, 18, 12);
   ctx.strokeStyle = 'rgba(30,36,90,0.55)'; ctx.lineWidth = 1.3;
@@ -993,14 +1331,24 @@ export function drawFarmer(ctx, state, t) {
   ctx.fillStyle = '#ffd93c';
   ctx.beginPath(); ctx.arc(x - 5, y + 1, 1.7, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(x + 5, y + 1, 1.7, 0, Math.PI * 2); ctx.fill();
-  // head and straw hat
+  // head and straw hat: cheek shade on the shadow side, a bright
+  // crown highlight where the sun lands on the hat
   ctx.fillStyle = '#f2c48d';
   ctx.beginPath(); ctx.arc(x, y - 22, 10.5, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = 'rgba(150,95,40,0.6)'; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.fillStyle = 'rgba(190,120,60,0.3)';
+  ctx.beginPath(); ctx.arc(x - 4.5, y - 21, 6.4, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(150,95,40,0.6)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(x, y - 22, 10.5, 0, Math.PI * 2); ctx.stroke();
   ctx.fillStyle = '#f7cf3f';
   ctx.beginPath(); ctx.ellipse(x, y - 28.5, 17.5, 5.4, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = 'rgba(160,115,15,0.65)'; ctx.lineWidth = 1.6; ctx.stroke();
+  ctx.fillStyle = 'rgba(160,115,15,0.3)';
+  ctx.beginPath(); ctx.ellipse(x - 8, y - 27.5, 8, 3.4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(160,115,15,0.65)'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.ellipse(x, y - 28.5, 17.5, 5.4, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = '#f7cf3f';
   ctx.fillRect(x - 8.5, y - 37, 17, 8.5);
+  ctx.fillStyle = 'rgba(255,246,200,0.75)';
+  ctx.fillRect(x - 8.5, y - 37, 17, 2.6);
   ctx.strokeRect(x - 8.5, y - 37, 17, 8.5);
   ctx.fillStyle = '#c65b39';
   ctx.fillRect(x - 8.5, y - 30.5, 17, 3.2);
@@ -1034,6 +1382,20 @@ export function drawAnimals(ctx, state, t) {
   roundRect(ctx, penX, penY, penW, penH, 10); ctx.fill();
   drawGrassTexture(ctx, penX + 8, penY + 10, penX + penW - 8, penY + penH - 6, t, seasonOf(state.day).season.id === 'winter', 30);
   drawDropShadow(ctx, penX + penW / 2, penY + penH + 5, penW / 2, 8, 0.8);
+  // fence with depth: a back rail raised behind the pen floor, side
+  // rails converging to the front corners, capped posts and an inner
+  // shadow along the back — an enclosure with volume, not a frame
+  ctx.fillStyle = 'rgba(46,32,10,0.14)';
+  ctx.fillRect(penX + 4, penY + 4, penW - 8, 12);
+  ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 3.4;
+  ctx.beginPath(); ctx.moveTo(penX + 10, penY - 8); ctx.lineTo(penX + penW - 10, penY - 8); ctx.stroke();
+  ctx.strokeStyle = 'rgba(240,205,150,0.7)'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(penX + 10, penY - 9.6); ctx.lineTo(penX + penW - 10, penY - 9.6); ctx.stroke();
+  ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(penX + 10, penY - 8); ctx.lineTo(penX, penY + 6); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(penX + penW - 10, penY - 8); ctx.lineTo(penX + penW, penY + 6); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(penX + 10, penY - 8); ctx.lineTo(penX + 10, penY + 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(penX + penW - 10, penY - 8); ctx.lineTo(penX + penW - 10, penY + 2); ctx.stroke();
   ctx.strokeStyle = '#7a4a2b'; ctx.lineWidth = 4.6;
   ctx.strokeRect(penX, penY, penW, penH);
   ctx.strokeStyle = 'rgba(240,205,150,0.7)'; ctx.lineWidth = 1.8;
@@ -1043,8 +1405,17 @@ export function drawAnimals(ctx, state, t) {
     ctx.beginPath(); ctx.moveTo(penX + i * 47, penY); ctx.lineTo(penX + i * 47, penY + 10); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(penX + i * 47, penY + penH - 10); ctx.lineTo(penX + i * 47, penY + penH); ctx.stroke();
   }
+  // capped corner posts standing proud of the rails
+  for (const [postX, postY] of [[penX, penY], [penX + penW, penY], [penX, penY + penH], [penX + penW, penY + penH]]) {
+    ctx.fillStyle = '#7a4a2b';
+    ctx.fillRect(postX - 3.4, postY - 7, 6.8, 11);
+    ctx.fillStyle = '#a5713d';
+    ctx.beginPath(); ctx.arc(postX, postY - 7.5, 4.2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,230,190,0.5)';
+    ctx.beginPath(); ctx.arc(postX - 1.2, postY - 8.6, 1.6, 0, Math.PI * 2); ctx.fill();
+  }
   ctx.font = 'bold 15.5px system-ui, sans-serif';
-  drawHaloText(ctx, 'Animal Pen — feed daily, collect goods', penX + 8, penY - 9);
+  drawHaloText(ctx, 'Animal Pen — feed daily, collect goods', penX + 8, penY - 15);
   // chickens wandering, big enough to read at thumbnail size, with a
   // nest of visible eggs beside them
   for (let i = 0; i < ANIMALS.chicken.count; i++) {
@@ -1177,28 +1548,64 @@ export function drawAnimals(ctx, state, t) {
 
 export function drawMarketStall(ctx, state, t) {
   const x = 948, y = 196;
-  drawDropShadow(ctx, x + 142, y + 142, 150, 10, 1.1);
+  drawLongShadow(ctx, x + 4, y + 138, 282, 126, 1.05);
+  drawDropShadow(ctx, x + 150, y + 142, 156, 10, 1.05);
+  // side wall extruded up-right, then the front wall over its edge
+  drawSideFace(ctx, x + 8, y + 44, 268, 92, 24, '#e8d3ac', '#8a5a33');
   ctx.fillStyle = '#f7e8c9';
   ctx.fillRect(x + 8, y + 44, 268, 92);
-  ctx.fillStyle = 'rgba(160,110,60,0.18)';
-  ctx.fillRect(x + 236, y + 44, 40, 92);
+  const stallShade = ctx.createLinearGradient(x + 8, y + 44, x + 276, y + 44);
+  stallShade.addColorStop(0, 'rgba(160,110,60,0.15)');
+  stallShade.addColorStop(0.5, 'rgba(160,110,60,0)');
+  stallShade.addColorStop(1, 'rgba(255,250,230,0.12)');
+  ctx.fillStyle = stallShade;
+  ctx.fillRect(x + 8, y + 44, 268, 92);
   ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 2.4;
   ctx.strokeRect(x + 8, y + 44, 268, 92);
-  // striped awning with a sunlit top edge and shaded valance
+  // awning as a real sloped plane: striped bands running back and up
+  // to a sunlit ridge, a scalloped valance hanging from the front
+  // edge, and the side valance wrapping the right corner
   for (let i = 0; i < 7; i++) {
     ctx.fillStyle = i % 2 ? '#f0512f' : '#fff6e8';
     ctx.beginPath();
     ctx.moveTo(x + i * 40, y + 46);
-    ctx.lineTo(x + i * 40 + 20, y + 12);
     ctx.lineTo(x + i * 40 + 40, y + 46);
+    ctx.lineTo(x + i * 40 + 62, y + 22);
+    ctx.lineTo(x + i * 40 + 22, y + 22);
     ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = 'rgba(140,50,25,0.45)';
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = 'rgba(140,50,25,0.4)';
+    ctx.lineWidth = 1.3;
     ctx.stroke();
   }
-  ctx.strokeStyle = 'rgba(255,220,180,0.9)';
-  ctx.lineWidth = 2.4;
-  ctx.beginPath(); ctx.moveTo(x + 20, y + 13); ctx.lineTo(x + 260, y + 13); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,240,210,0.35)';
+  ctx.beginPath();
+  ctx.moveTo(x + 22, y + 22); ctx.lineTo(x + 302, y + 22); ctx.lineTo(x + 296, y + 27); ctx.lineTo(x + 16, y + 27);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,220,180,0.95)';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath(); ctx.moveTo(x + 22, y + 22); ctx.lineTo(x + 302, y + 22); ctx.stroke();
+  // scalloped valance along the front edge
+  for (let i = 0; i < 7; i++) {
+    ctx.fillStyle = i % 2 ? '#d94425' : '#f5ead2';
+    ctx.beginPath();
+    ctx.arc(x + i * 40 + 20, y + 46, 20, 0, Math.PI);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(140,50,25,0.45)';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+  }
+  // side valance wrapping the right corner back to the ridge
+  ctx.fillStyle = '#e8dcc2';
+  ctx.beginPath();
+  ctx.moveTo(x + 280, y + 46); ctx.lineTo(x + 302, y + 22); ctx.lineTo(x + 302, y + 36); ctx.lineTo(x + 280, y + 58);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(140,50,25,0.45)';
+  ctx.lineWidth = 1.3;
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(140,50,25,0.25)';
+  ctx.beginPath();
+  ctx.moveTo(x + 280, y + 46); ctx.lineTo(x + 302, y + 22); ctx.lineTo(x + 302, y + 28); ctx.lineTo(x + 280, y + 51);
+  ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#8a5a33';
   ctx.fillRect(x + 8, y + 96, 268, 10);
   // produce crates on the counter
@@ -1276,14 +1683,40 @@ export function drawMarketStall(ctx, state, t) {
 
 export function drawGreenhouseAndWell(ctx, state, t) {
   const x = 44, y = 574;
-  drawDropShadow(ctx, x + 105, y + 90, 112, 9, 1);
+  drawLongShadow(ctx, x - 2, y + 86, 216, 84, 0.95);
+  drawDropShadow(ctx, x + 112, y + 90, 118, 9, 0.95);
   if (state.upgrades.greenhouse) {
+    // glass volume: a side wall of panes and a sloped glass roof
+    // plane catching the sun, so the greenhouse reads as a building
+    // you could walk into, not a flat rectangle
+    ctx.fillStyle = 'rgba(160,220,200,0.8)';
+    ctx.beginPath();
+    ctx.moveTo(x + 210, y); ctx.lineTo(x + 230, y - 10); ctx.lineTo(x + 230, y + 74); ctx.lineTo(x + 210, y + 84);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#5f9e7a'; ctx.lineWidth = 2.6; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + 220, y - 5); ctx.lineTo(x + 220, y + 79); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + 210, y + 42); ctx.lineTo(x + 230, y + 32); ctx.stroke();
+    ctx.fillStyle = 'rgba(215,248,235,0.9)';
+    ctx.beginPath();
+    ctx.moveTo(x, y); ctx.lineTo(x + 20, y - 10); ctx.lineTo(x + 230, y - 10); ctx.lineTo(x + 210, y);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#5f9e7a'; ctx.lineWidth = 2.6; ctx.stroke();
+    ctx.lineWidth = 2;
+    for (const rx of [x + 70, x + 140]) {
+      ctx.beginPath(); ctx.moveTo(rx, y); ctx.lineTo(rx + 20, y - 10); ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(x + 30, y - 6); ctx.lineTo(x + 110, y - 6); ctx.stroke();
     ctx.fillStyle = 'rgba(190,235,220,0.85)';
     roundRect(ctx, x, y, 210, 84, 8); ctx.fill();
     ctx.strokeStyle = '#5f9e7a'; ctx.lineWidth = 3;
     ctx.strokeRect(x, y, 210, 84);
     ctx.beginPath(); ctx.moveTo(x + 70, y); ctx.lineTo(x + 70, y + 84); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(x + 140, y); ctx.lineTo(x + 140, y + 84); ctx.stroke();
+    // glass glints on the front panes
+    ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(x + 18, y + 34); ctx.lineTo(x + 34, y + 12); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + 150, y + 34); ctx.lineTo(x + 166, y + 12); ctx.stroke();
     // two planted benches inside, tomatoes fruiting, snow on the roof
     ctx.fillStyle = '#8a5f3a';
     ctx.fillRect(x + 10, y + 44, 190, 7);
@@ -1300,15 +1733,25 @@ export function drawGreenhouseAndWell(ctx, state, t) {
     }
     if (seasonOf(state.day).season.id === 'winter') {
       ctx.fillStyle = '#f4f9fc';
+      ctx.beginPath();
+      ctx.moveTo(x, y); ctx.lineTo(x + 20, y - 10); ctx.lineTo(x + 230, y - 10); ctx.lineTo(x + 210, y);
+      ctx.lineTo(x + 196, y); ctx.lineTo(x + 110, y - 4); ctx.lineTo(x + 14, y);
+      ctx.closePath(); ctx.fill();
       ctx.beginPath(); ctx.ellipse(x + 105, y + 3, 100, 6, 0, Math.PI, Math.PI * 2); ctx.fill();
     }
     ctx.font = 'bold 14.5px system-ui, sans-serif';
     drawHaloText(ctx, 'Greenhouse', x + 60, y + 21, '#2f6b4a');
   } else {
     // unbuilt greenhouse still reads as a tended plot: timber frame
-    // raised, seedling rows inside, price sign on the frame
+    // raised with depth (back posts offset up-right), seedling rows
+    // inside, price sign on the frame
     ctx.fillStyle = '#a8d97e';
     roundRect(ctx, x, y, 210, 84, 8); ctx.fill();
+    ctx.strokeStyle = 'rgba(138,90,51,0.5)'; ctx.lineWidth = 2.8;
+    ctx.strokeRect(x + 24, y + 1, 198, 68);
+    ctx.beginPath(); ctx.moveTo(x + 6, y + 10); ctx.lineTo(x + 24, y + 1); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + 204, y + 10); ctx.lineTo(x + 222, y + 1); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + 204, y + 78); ctx.lineTo(x + 222, y + 69); ctx.stroke();
     ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 3.4;
     ctx.strokeRect(x + 6, y + 10, 198, 68);
     ctx.beginPath(); ctx.moveTo(x + 72, y + 10); ctx.lineTo(x + 72, y + 78); ctx.stroke();
@@ -1345,15 +1788,36 @@ export function drawGreenhouseAndWell(ctx, state, t) {
   ctx.fillStyle = '#8a5a33';
   ctx.fillRect(wx - 26, wy - 26, 5, 28);
   ctx.fillRect(wx + 21, wy - 26, 5, 28);
+  ctx.fillStyle = 'rgba(255,230,190,0.35)';
+  ctx.fillRect(wx + 23.5, wy - 26, 2, 28);
+  // well roof as a volume: bright right slope running back, then the
+  // front gable over it
+  ctx.fillStyle = '#d96f47';
+  ctx.beginPath();
+  ctx.moveTo(wx, wy - 42); ctx.lineTo(wx + 9, wy - 47); ctx.lineTo(wx + 41, wy - 29); ctx.lineTo(wx + 32, wy - 24);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#ffb08a'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(wx, wy - 42); ctx.lineTo(wx + 9, wy - 47); ctx.stroke();
   ctx.fillStyle = '#c65b39';
   ctx.beginPath(); ctx.moveTo(wx - 32, wy - 24); ctx.lineTo(wx, wy - 42); ctx.lineTo(wx + 32, wy - 24); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(140,50,25,0.55)'; ctx.lineWidth = 1.6; ctx.stroke();
   // orchard trees, large and heavy with fruit; bare and snow-capped
   // in winter so the season reads everywhere, not only in the sky
   const seasonId = seasonOf(state.day).season.id;
   for (const [tx, ty, s] of [[800, 246, 1.25], [806, 398, 0.9], [1252, 604, 1.35], [460, 560, 0.95]]) {
+    // long cast shadow down-left, scaled with the tree's height
+    ctx.fillStyle = 'rgba(46,32,10,0.14)';
+    ctx.beginPath();
+    ctx.moveTo(tx - 6 * s, ty + 30 * s); ctx.lineTo(tx + 8 * s, ty + 30 * s);
+    ctx.lineTo(tx - 16 * s, ty + 40 * s); ctx.lineTo(tx - 30 * s, ty + 40 * s);
+    ctx.closePath(); ctx.fill();
     drawDropShadow(ctx, tx, ty + 31 * s, 30 * s, 6 * s, 1.05);
     ctx.fillStyle = '#7a4a2b';
     ctx.fillRect(tx - 5.5, ty, 11, 30 * s);
+    ctx.fillStyle = 'rgba(255,230,190,0.35)';
+    ctx.fillRect(tx + 1.5, ty, 3.4, 30 * s);
+    ctx.fillStyle = 'rgba(60,35,15,0.35)';
+    ctx.fillRect(tx - 5.5, ty, 3, 30 * s);
     ctx.strokeStyle = 'rgba(70,40,15,0.55)'; ctx.lineWidth = 1.4;
     ctx.strokeRect(tx - 5.5, ty, 11, 30 * s);
     if (seasonId === 'winter') {
@@ -1367,10 +1831,22 @@ export function drawGreenhouseAndWell(ctx, state, t) {
       }
       continue;
     }
-    ctx.fillStyle = seasonId === 'autumn' ? '#e07b2e' : '#4da33f';
+    // crown as layered spheres: dark belly, mid body, lit top lobes
+    const crownDark = seasonId === 'autumn' ? '#c45f1d' : '#357a28';
+    const crownMid = seasonId === 'autumn' ? '#e07b2e' : '#4da33f';
+    const crownLit = seasonId === 'autumn' ? '#f5a13c' : '#6fbf4a';
+    ctx.fillStyle = crownDark;
+    ctx.beginPath(); ctx.arc(tx, ty - 8 * s, 29 * s, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(tx - 20 * s, ty + 3 * s, 20 * s, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(tx + 20 * s, ty + 3 * s, 20 * s, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = crownMid;
     ctx.beginPath(); ctx.arc(tx, ty - 14 * s, 28 * s, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.arc(tx - 19 * s, ty - 2, 19 * s, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.arc(tx + 19 * s, ty - 2, 19 * s, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = crownLit;
+    ctx.beginPath(); ctx.arc(tx - 5 * s, ty - 22 * s, 16 * s, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(tx + 13 * s, ty - 13 * s, 12 * s, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(tx - 17 * s, ty - 9 * s, 10 * s, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = seasonId === 'autumn' ? 'rgba(140,70,15,0.55)' : 'rgba(28,78,18,0.55)';
     ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(tx, ty - 14 * s, 28 * s, 0, Math.PI * 2); ctx.stroke();
@@ -1395,19 +1871,47 @@ export function drawPondAndQuestBoard(ctx, state, t) {
   // deep rim, bright centre and sparkle glints so the water reads
   // as water — not a blue smudge — at any size
   const px = 838, py = 468;
+  // thick grassy rim: a darker wet edge band under a ring of tufts,
+  // so the pond sits in a hollow of the meadow instead of on it
+  ctx.fillStyle = 'rgba(70,120,55,0.5)';
+  ctx.beginPath(); ctx.ellipse(px, py + 3, 104, 46, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(46,32,10,0.18)';
+  ctx.beginPath(); ctx.ellipse(px - 6, py + 8, 100, 42, 0, 0, Math.PI); ctx.fill();
   const pondGrad = ctx.createRadialGradient(px - 16, py - 10, 12, px, py, 98);
   pondGrad.addColorStop(0, '#bde9fb');
   pondGrad.addColorStop(0.55, '#7ec8e8');
   pondGrad.addColorStop(1, '#4a9fd8');
   ctx.fillStyle = pondGrad;
   ctx.beginPath(); ctx.ellipse(px, py, 97, 41, 0, 0, Math.PI * 2); ctx.fill();
+  // sky reflection: a pale mirror sheen across the top half with a
+  // sun glint streak, the cue that makes still water read as water
+  ctx.save();
+  ctx.beginPath(); ctx.ellipse(px, py, 97, 41, 0, 0, Math.PI * 2); ctx.clip();
+  const reflGrad = ctx.createLinearGradient(0, py - 41, 0, py + 10);
+  reflGrad.addColorStop(0, 'rgba(235,250,255,0.55)');
+  reflGrad.addColorStop(1, 'rgba(235,250,255,0)');
+  ctx.fillStyle = reflGrad;
+  ctx.fillRect(px - 97, py - 41, 194, 52);
+  ctx.fillStyle = 'rgba(255,240,180,0.5)';
+  ctx.beginPath(); ctx.ellipse(px + 34, py - 16, 30, 5, -0.08, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.65)';
+  ctx.beginPath(); ctx.ellipse(px + 30, py - 17, 17, 2.6, -0.08, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
   ctx.strokeStyle = 'rgba(40,110,165,0.65)';
   ctx.lineWidth = 2.4;
-  ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(px, py, 97, 41, 0, 0, Math.PI * 2); ctx.stroke();
   ctx.strokeStyle = 'rgba(255,255,255,0.8)';
   ctx.lineWidth = 2;
   for (const [gx, gy, gw] of [[px - 46, py - 14, 26], [px + 8, py - 4, 18], [px - 12, py + 14, 22]]) {
     ctx.beginPath(); ctx.ellipse(gx, gy, gw, 3.4, 0, Math.PI * 1.08, Math.PI * 1.72); ctx.stroke();
+  }
+  // tufts ringing the rim, denser on the near edge
+  const pondWinter = seasonOf(state.day).season.id === 'winter';
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const rx = px + Math.cos(a) * 101;
+    const ry = py + Math.sin(a) * 44 + 3;
+    drawGrassTuft(ctx, rx, ry, 0.8 + hash2(i, 3) * 0.4, t, pondWinter);
   }
   ctx.strokeStyle = '#5b9e4a'; ctx.lineWidth = 3;
   for (const [rx, ry] of [[px - 92, py - 6], [px - 84, py + 14], [px + 88, py - 10], [px + 80, py + 16]]) {
@@ -1446,13 +1950,26 @@ export function drawPondAndQuestBoard(ctx, state, t) {
   // contracts with rewards and days left, readable in-world so the
   // deadline pressure survives downscaling
   const qx = 762, qy = 512;
-  drawDropShadow(ctx, qx + 84, qy + 82, 88, 6, 0.95);
+  drawLongShadow(ctx, qx - 2, qy + 80, 172, 80, 0.9);
+  drawDropShadow(ctx, qx + 88, qy + 82, 92, 6, 0.9);
   ctx.fillStyle = '#7a4a2b';
   ctx.fillRect(qx + 10, qy + 58, 8, 24);
   ctx.fillRect(qx + 150, qy + 58, 8, 24);
+  ctx.fillStyle = 'rgba(255,230,190,0.35)';
+  ctx.fillRect(qx + 15, qy + 58, 2.4, 24);
+  ctx.fillRect(qx + 155, qy + 58, 2.4, 24);
+  // board side face and a roof plane over the gable: the notice
+  // board stands as a small building on the path, not a flat card
+  drawSideFace(ctx, qx, qy, 168, 62, 12, '#e8dcc0', '#7a4a2b');
   ctx.fillStyle = '#fff6e0';
   roundRect(ctx, qx, qy, 168, 62, 6); ctx.fill();
   ctx.strokeStyle = '#7a4a2b'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.fillStyle = '#d96f47';
+  ctx.beginPath();
+  ctx.moveTo(qx + 84, qy - 13); ctx.lineTo(qx + 96, qy - 19); ctx.lineTo(qx + 185, qy - 4); ctx.lineTo(qx + 173, qy + 2);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#ffb08a'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(qx + 84, qy - 13); ctx.lineTo(qx + 96, qy - 19); ctx.stroke();
   ctx.fillStyle = '#c65b39';
   ctx.beginPath(); ctx.moveTo(qx - 5, qy + 2); ctx.lineTo(qx + 84, qy - 13); ctx.lineTo(qx + 173, qy + 2); ctx.closePath(); ctx.fill();
   ctx.strokeStyle = 'rgba(140,50,25,0.6)'; ctx.lineWidth = 1.6; ctx.stroke();
@@ -1468,7 +1985,20 @@ export function drawPondAndQuestBoard(ctx, state, t) {
   });
   // harvest cart heaped with produce, parked by the path
   const cx0 = 962, cy0 = 556;
-  drawDropShadow(ctx, cx0 + 48, cy0 + 46, 54, 6.4, 1);
+  drawLongShadow(ctx, cx0 - 2, cy0 + 44, 100, 46, 0.9);
+  drawDropShadow(ctx, cx0 + 50, cy0 + 46, 56, 6.4, 0.9);
+  // cart bed with a visible top plane and shaded side, so the heap
+  // of produce sits in a box with depth
+  ctx.fillStyle = '#96683f';
+  ctx.beginPath();
+  ctx.moveTo(cx0 + 92, cy0); ctx.lineTo(cx0 + 100, cy0 - 5); ctx.lineTo(cx0 + 100, cy0 + 25); ctx.lineTo(cx0 + 92, cy0 + 30);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#7a4a2b'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#c98d4b';
+  ctx.beginPath();
+  ctx.moveTo(cx0, cy0); ctx.lineTo(cx0 + 8, cy0 - 5); ctx.lineTo(cx0 + 100, cy0 - 5); ctx.lineTo(cx0 + 92, cy0);
+  ctx.closePath(); ctx.fill();
+  ctx.stroke();
   ctx.fillStyle = '#b07d3c';
   roundRect(ctx, cx0, cy0, 92, 30, 5); ctx.fill();
   ctx.strokeStyle = '#7a4a2b'; ctx.lineWidth = 2.6; ctx.stroke();
@@ -1569,7 +2099,19 @@ export function drawScarecrowAndCrates(ctx, state, t) {
   ctx.beginPath(); ctx.arc(sx + 3, sy - 43, 1.3, 0, Math.PI * 2); ctx.fill();
   // harvest crates and barrels by the market path
   const crateAt = (x, y, color) => {
-    drawDropShadow(ctx, x + 17, y + 24, 19, 3.6, 0.85);
+    drawDropShadow(ctx, x + 19, y + 24, 20, 3.6, 0.85);
+    // crate as a box: lit top face and shaded side face around the
+    // slatted front, produce heaped on the top plane
+    ctx.fillStyle = '#96683f';
+    ctx.beginPath();
+    ctx.moveTo(x + 34, y); ctx.lineTo(x + 40, y - 4); ctx.lineTo(x + 40, y + 18); ctx.lineTo(x + 34, y + 22);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#7a4a2b'; ctx.lineWidth = 1.8; ctx.stroke();
+    ctx.fillStyle = '#c98d4b';
+    ctx.beginPath();
+    ctx.moveTo(x, y); ctx.lineTo(x + 6, y - 4); ctx.lineTo(x + 40, y - 4); ctx.lineTo(x + 34, y);
+    ctx.closePath(); ctx.fill();
+    ctx.stroke();
     ctx.fillStyle = '#b07d3c';
     ctx.fillRect(x, y, 34, 22);
     ctx.strokeStyle = '#7a4a2b'; ctx.lineWidth = 2.2;
@@ -1579,8 +2121,10 @@ export function drawScarecrowAndCrates(ctx, state, t) {
     ctx.beginPath(); ctx.moveTo(x + 2, y + 15); ctx.lineTo(x + 32, y + 15); ctx.stroke();
     ctx.fillStyle = color;
     for (let i = 0; i < 3; i++) {
-      ctx.beginPath(); ctx.arc(x + 8 + i * 9, y + 1, 5.8, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(x + 10 + i * 9, y - 3, 5.8, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = 'rgba(60,30,10,0.4)'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.beginPath(); ctx.arc(x + 8 + i * 9, y - 5, 1.7, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = color;
     }
   };
@@ -1589,7 +2133,14 @@ export function drawScarecrowAndCrates(ctx, state, t) {
   crateAt(903, 332, '#7e4fa3');
   ctx.fillStyle = '#a5713d';
   roundRect(ctx, 852, 348, 24, 30, 5); ctx.fill();
+  ctx.fillStyle = 'rgba(90,55,25,0.3)';
+  ctx.fillRect(852, 348, 7, 30);
+  ctx.fillStyle = 'rgba(255,230,190,0.3)';
+  ctx.fillRect(868, 348, 5, 30);
+  ctx.fillStyle = '#c98d4b';
+  ctx.beginPath(); ctx.ellipse(864, 349, 12, 4, 0, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = '#7a4a2b'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.ellipse(864, 349, 12, 4, 0, 0, Math.PI * 2); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(852, 358); ctx.lineTo(876, 358); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(852, 368); ctx.lineTo(876, 368); ctx.stroke();
 }
@@ -1620,23 +2171,48 @@ export function drawWaterwheelBrook(ctx, state, t) {
       ctx.fillText('▼', bx + 5, FIELD_Y + terrace * 2 * TILE_H + 16);
     }
   }
-  // the wheel itself, paddles turning with the flow
+  // the wheel itself, built thick: a back rim offset up-right joined
+  // to the front rim by the paddles, turning with the flow between
+  // two support posts — a machine with volume, not a flat circle
   const wx = bx + 12, wy = FIELD_Y + 46;
-  drawDropShadow(ctx, wx, wy + 30, 26, 5, 0.9);
+  drawDropShadow(ctx, wx, wy + 30, 28, 5, 0.9);
+  ctx.fillStyle = '#7a4a2b';
+  ctx.fillRect(wx - 27, wy - 6, 5, 34);
+  ctx.fillRect(wx + 22, wy - 12, 5, 40);
+  ctx.fillStyle = 'rgba(255,230,190,0.35)';
+  ctx.fillRect(wx + 25.4, wy - 12, 1.8, 40);
+  const spin = t * (owned ? 1.6 : 0.15);
+  ctx.strokeStyle = 'rgba(122,74,43,0.6)'; ctx.lineWidth = 3.4;
+  ctx.beginPath(); ctx.arc(wx + 6, wy - 4, 24, 0, Math.PI * 2); ctx.stroke();
+  for (let i = 0; i < 6; i++) {
+    const a = spin + (i / 6) * Math.PI * 2;
+    ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(wx + Math.cos(a) * 24, wy + Math.sin(a) * 24);
+    ctx.lineTo(wx + 6 + Math.cos(a) * 24, wy - 4 + Math.sin(a) * 24);
+    ctx.stroke();
+  }
   ctx.strokeStyle = '#7a4a2b'; ctx.lineWidth = 4;
   ctx.beginPath(); ctx.arc(wx, wy, 24, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,230,190,0.5)'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.arc(wx, wy, 24, -2.4, -0.7); ctx.stroke();
   ctx.lineWidth = 3.4;
   for (let i = 0; i < 6; i++) {
-    const a = t * (owned ? 1.6 : 0.15) + (i / 6) * Math.PI * 2;
+    const a = spin + (i / 6) * Math.PI * 2;
+    ctx.strokeStyle = '#7a4a2b';
     ctx.beginPath();
     ctx.moveTo(wx, wy);
     ctx.lineTo(wx + Math.cos(a) * 24, wy + Math.sin(a) * 24);
     ctx.stroke();
     ctx.fillStyle = '#a5713d';
     ctx.fillRect(wx + Math.cos(a) * 24 - 4, wy + Math.sin(a) * 24 - 3, 8, 6);
+    ctx.strokeStyle = 'rgba(90,55,25,0.55)'; ctx.lineWidth = 1.1;
+    ctx.strokeRect(wx + Math.cos(a) * 24 - 4, wy + Math.sin(a) * 24 - 3, 8, 6);
   }
   ctx.fillStyle = '#5b3a1e';
   ctx.beginPath(); ctx.arc(wx, wy, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,230,190,0.5)';
+  ctx.beginPath(); ctx.arc(wx - 1.4, wy - 1.6, 1.8, 0, Math.PI * 2); ctx.fill();
   ctx.font = 'bold 13px system-ui, sans-serif';
   drawHaloText(ctx, owned ? 'Waterwheel Brook' : 'Waterwheel — 260c', bx - 142, FIELD_Y - 14, '#2f6b8a');
 }
@@ -1646,10 +2222,18 @@ export function drawWaterwheelBrook(ctx, state, t) {
 // and pickles; unbuilt, its frame and price sign stand ready.
 export function drawMill(ctx, state, t) {
   const x = 268, y = 570;
-  drawDropShadow(ctx, x + 58, y + 78, 62, 7, 1);
+  drawLongShadow(ctx, x + 2, y + 76, 120, 74, 1);
+  drawDropShadow(ctx, x + 64, y + 78, 66, 7, 1);
   if (!state.upgrades.mill) {
     ctx.fillStyle = '#a8d97e';
     roundRect(ctx, x, y, 116, 74, 8); ctx.fill();
+    // raised timber frame with depth: back posts offset up-right,
+    // joined to the front frame so the skeleton reads as a volume
+    ctx.strokeStyle = 'rgba(138,90,51,0.55)'; ctx.lineWidth = 2.6;
+    ctx.strokeRect(x + 20, y + 1, 104, 60);
+    ctx.beginPath(); ctx.moveTo(x + 6, y + 8); ctx.lineTo(x + 20, y + 1); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + 110, y + 8); ctx.lineTo(x + 124, y + 1); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + 110, y + 68); ctx.lineTo(x + 124, y + 61); ctx.stroke();
     ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 3.2;
     ctx.strokeRect(x + 6, y + 8, 104, 60);
     ctx.beginPath(); ctx.moveTo(x + 58, y + 8); ctx.lineTo(x + 58, y + 68); ctx.stroke();
@@ -1661,9 +2245,21 @@ export function drawMill(ctx, state, t) {
     ctx.fillText('Mill — 300c', x + 26, y + 39.5);
     return;
   }
+  // stone hut as a volume: side wall, sunlit roof plane, front gable
+  drawSideFace(ctx, x + 8, y + 22, 100, 52, 18, '#d9c9a4', 'rgba(120,95,60,0.65)');
   ctx.fillStyle = '#e8dcc0';
   roundRect(ctx, x + 8, y + 22, 100, 52, 6); ctx.fill();
   ctx.strokeStyle = 'rgba(120,95,60,0.65)'; ctx.lineWidth = 2.2; ctx.stroke();
+  ctx.strokeStyle = 'rgba(120,95,60,0.3)'; ctx.lineWidth = 1.3;
+  for (const sy of [y + 36, y + 50, y + 64]) {
+    ctx.beginPath(); ctx.moveTo(x + 10, sy); ctx.lineTo(x + 106, sy); ctx.stroke();
+  }
+  ctx.fillStyle = '#d96f47';
+  ctx.beginPath();
+  ctx.moveTo(x + 58, y + 2); ctx.lineTo(x + 76, y - 7); ctx.lineTo(x + 132, y + 15); ctx.lineTo(x + 114, y + 24);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#ffb08a'; ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.moveTo(x + 58, y + 2); ctx.lineTo(x + 76, y - 7); ctx.stroke();
   ctx.fillStyle = '#c65b39';
   ctx.beginPath(); ctx.moveTo(x + 2, y + 24); ctx.lineTo(x + 58, y + 2); ctx.lineTo(x + 114, y + 24); ctx.closePath(); ctx.fill();
   ctx.strokeStyle = 'rgba(140,50,25,0.6)'; ctx.lineWidth = 1.8; ctx.stroke();
