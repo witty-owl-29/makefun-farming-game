@@ -138,28 +138,41 @@ export function showcaseState(scene) {
   s.animalsFed = { chicken: true, cow: true, goat: true, bees: true };
   s.questsDone = ['q1', 'q3'];
   s.activeQuests = ['q2', 'q4', 'q6'];
+  // each scene is a later moment of the same farm: coins, energy and
+  // lifetime stats move logically from shot to shot, and the farmer
+  // stands clear of every label and panel in the frame
   if (scene === 'cover') {
     s.day = 12; s.weather = 'sunny'; s.timeOfDay = 0.32;
+    s.coins = 486; s.energy = 72;
+    s.stats = { planted: 148, harvested: 96, sold: 81, earned: 1240 };
     s.selectedTool = 'can'; s.farmer.tool = 'can'; s.farmer.swing = 0.55;
     s.farmer.x = 430; s.farmer.y = 318; s.farmer.dir = 'down';
     s.message = 'Summer Day 5 — Sun Market tomorrow: prices +50%!';
   } else if (scene === 'harvest') {
     s.day = 19; s.weather = 'sunny'; s.timeOfDay = 0.55;
+    s.coins = 612; s.energy = 58;
+    s.stats = { planted: 176, harvested: 131, sold: 104, earned: 1695 };
     s.selectedTool = 'scythe'; s.farmer.tool = 'scythe'; s.farmer.swing = 0.7;
     s.farmer.x = 360; s.farmer.y = 280; s.farmer.dir = 'right';
     s.panel = 'inventory';
     s.message = 'Harvest time! Pumpkins and grapes are ripe.';
   } else if (scene === 'market') {
     s.day = 13; s.weather = 'sunny'; s.timeOfDay = 0.42;
+    s.coins = 845; s.energy = 64;
+    s.stats = { planted: 159, harvested: 118, sold: 122, earned: 2010 };
     s.selectedTool = 'basket'; s.farmer.tool = 'basket'; s.farmer.swing = 0.3;
-    s.farmer.x = 1010; s.farmer.y = 300; s.farmer.dir = 'up';
+    // on the path left of the stall, clear of its sign and the panel
+    s.farmer.x = 876; s.farmer.y = 376; s.farmer.dir = 'right';
     s.panel = 'market';
     s.message = 'Sun Market day: Mira pays +40% for wheat!';
   } else if (scene === 'winter') {
     s.day = 25; s.weather = 'snow'; s.timeOfDay = 0.68;
+    s.coins = 1040; s.energy = 81;
+    s.stats = { planted: 214, harvested: 187, sold: 166, earned: 2685 };
     s.upgrades.greenhouse = true;
     s.selectedTool = 'feed'; s.farmer.tool = 'feed'; s.farmer.swing = 0.5;
-    s.farmer.x = 1030; s.farmer.y = 430; s.farmer.dir = 'left';
+    // inside the pen feeding the animals, clear of badges and pond
+    s.farmer.x = 1012; s.farmer.y = 488; s.farmer.dir = 'right';
     s.panel = 'calendar';
     s.message = 'Lantern Night tomorrow — plan the last winter harvest.';
   }

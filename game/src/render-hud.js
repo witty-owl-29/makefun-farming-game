@@ -88,26 +88,87 @@ export function drawToolBelt(ctx, state) {
   ctx.fillText(tierLabel, 472 - ctx.measureText(tierLabel).width, y - 6);
 }
 
+// mini ripe-fruit icon per crop kind, drawn with the same silhouettes
+// as the field so the seed strip reads as crops, not coloured dots
+function drawCropIcon(ctx, crop, cx, cy, r) {
+  ctx.fillStyle = crop.ripe;
+  if (crop.fruit === 'big') {
+    ctx.beginPath(); ctx.ellipse(cx, cy, r, r * 0.8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(120,60,10,0.5)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.ellipse(cx, cy, r * 0.45, r * 0.78, 0, 0, Math.PI * 2); ctx.stroke();
+  } else if (crop.fruit === 'grain') {
+    ctx.strokeStyle = crop.ripe; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(cx, cy + r); ctx.lineTo(cx, cy - r * 0.3); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(cx, cy - r * 0.62, r * 0.34, r * 0.62, 0, 0, Math.PI * 2); ctx.fill();
+  } else if (crop.fruit === 'flower') {
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      ctx.beginPath(); ctx.arc(cx + Math.cos(a) * r * 0.68, cy + Math.sin(a) * r * 0.68, r * 0.34, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = '#7a4a1e';
+    ctx.beginPath(); ctx.arc(cx, cy, r * 0.4, 0, Math.PI * 2); ctx.fill();
+  } else if (crop.fruit === 'cluster') {
+    for (const [dx, dy] of [[0, -0.45], [-0.4, 0], [0.4, 0], [0, 0.45]]) {
+      ctx.beginPath(); ctx.arc(cx + dx * r, cy + dy * r, r * 0.36, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (crop.fruit === 'root') {
+    ctx.beginPath(); ctx.moveTo(cx - r * 0.5, cy - r * 0.3); ctx.lineTo(cx + r * 0.5, cy - r * 0.3); ctx.lineTo(cx, cy + r); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = crop.leaf; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(cx, cy - r * 0.3); ctx.lineTo(cx - r * 0.3, cy - r); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx, cy - r * 0.3); ctx.lineTo(cx + r * 0.3, cy - r); ctx.stroke();
+  } else if (crop.fruit === 'cob') {
+    ctx.beginPath(); ctx.ellipse(cx, cy, r * 0.42, r, 0.25, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(180,130,10,0.6)';
+    ctx.beginPath(); ctx.arc(cx - 1, cy - r * 0.3, 1.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 1.4, cy + r * 0.25, 1.2, 0, Math.PI * 2); ctx.fill();
+  } else if (crop.fruit === 'head') {
+    ctx.beginPath(); ctx.arc(cx, cy, r * 0.85, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(70,130,50,0.55)'; ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.arc(cx, cy, r * 0.5, 0, Math.PI * 2); ctx.stroke();
+  } else if (crop.fruit === 'pod') {
+    ctx.beginPath(); ctx.ellipse(cx, cy + r * 0.1, r * 0.36, r * 0.85, 0.2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#4da33f';
+    ctx.fillRect(cx - r * 0.2, cy - r * 0.95, r * 0.4, r * 0.24);
+  } else if (crop.fruit === 'berry') {
+    ctx.beginPath();
+    ctx.moveTo(cx - r * 0.55, cy - r * 0.25);
+    ctx.quadraticCurveTo(cx, cy + r * 0.95, cx + r * 0.55, cy - r * 0.25);
+    ctx.quadraticCurveTo(cx, cy - r * 0.6, cx - r * 0.55, cy - r * 0.25);
+    ctx.fill();
+    ctx.fillStyle = '#4da33f';
+    ctx.beginPath(); ctx.ellipse(cx, cy - r * 0.42, r * 0.42, r * 0.16, 0, 0, Math.PI * 2); ctx.fill();
+  } else {
+    ctx.beginPath(); ctx.arc(cx, cy, r * 0.78, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.beginPath(); ctx.arc(cx - r * 0.26, cy - r * 0.28, r * 0.2, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
 export function drawSeedStrip(ctx, state) {
   const x0 = 492, y = VIEW_H - 62;
   panel(ctx, x0, y, 470, 52);
-  ctx.font = 'bold 10px system-ui, sans-serif';
+  ctx.font = 'bold 11px system-ui, sans-serif';
   ctx.fillStyle = '#5b3a1e';
-  const seedLabel = 'SEEDS · Tab';
+  const selected = CROPS[state.selectedSeed];
+  const seedLabel = `SEEDS · Tab — ${selected.name} ×${state.seeds[state.selectedSeed]}`;
   ctx.fillText(seedLabel, x0 + 462 - ctx.measureText(seedLabel).width, y - 6);
   CROP_IDS.forEach((id, i) => {
     const x = x0 + 8 + (i % 7) * 66;
-    const yy = y + 24 + Math.floor(i / 7) * 19;
-    const selected = state.selectedSeed === id;
-    if (selected) {
+    const yy = y + 14 + Math.floor(i / 7) * 23;
+    const isSelected = state.selectedSeed === id;
+    if (isSelected) {
       ctx.fillStyle = '#ffe9a8';
-      ctx.fillRect(x - 2, yy - 11, 62, 15);
+      ctx.beginPath(); ctx.roundRect(x - 3, yy - 9, 63, 21, 5); ctx.fill();
+      ctx.strokeStyle = '#c0392b'; ctx.lineWidth = 1.6; ctx.stroke();
     }
-    ctx.fillStyle = CROPS[id].ripe;
-    ctx.beginPath(); ctx.arc(x + 5, yy - 4, 4.4, 0, Math.PI * 2); ctx.fill();
+    drawCropIcon(ctx, CROPS[id], x + 9, yy, 7.5);
     ctx.font = 'bold 11px system-ui, sans-serif';
+    ctx.fillStyle = '#7a5410';
+    const count = `×${state.seeds[id]}`;
+    ctx.fillText(count, x + 61 - ctx.measureText(count).width, yy + 3.5);
+    ctx.font = 'bold 9px system-ui, sans-serif';
     ctx.fillStyle = '#4a2f16';
-    ctx.fillText(`${CROPS[id].name.slice(0, 4)} ${state.seeds[id]}`, x + 12, yy);
+    ctx.fillText(CROPS[id].name, x + 1, yy + 11.5);
   });
 }
 
@@ -138,104 +199,104 @@ export function drawMessageToast(ctx, state) {
 }
 
 export function drawInventoryPanel(ctx, state) {
-  const x = 820, y = 100, w = 446, h = 456;
+  // slim two-column ledger: every crop with seed + harvest counts and
+  // today's price, in 7 large rows — the farm stays visible beside it
+  const x = 806, y = 96, w = 460, h = 386;
   panel(ctx, x, y, w, h);
-  ctx.font = 'bold 20px system-ui, sans-serif';
+  ctx.font = 'bold 21px system-ui, sans-serif';
   ctx.fillStyle = '#5b3a1e';
-  ctx.fillText('🎒 Inventory — seeds & harvest', x + 16, y + 30);
-  ctx.font = 'bold 14px system-ui, sans-serif';
-  ctx.fillText('SEEDS', x + 16, y + 56);
-  ctx.fillText('HARVEST', x + 236, y + 56);
+  ctx.fillText('🎒 Inventory — seeds & harvest', x + 16, y + 32);
+  ctx.font = 'bold 13px system-ui, sans-serif';
+  ctx.fillStyle = '#7a4a1e';
+  ctx.fillText('🌱 seeds held', x + 16, y + 56);
+  ctx.fillText('🧺 harvest held · sells for', x + 238, y + 56);
   CROP_IDS.forEach((id, i) => {
-    const yy = y + 78 + i * 21;
-    ctx.fillStyle = CROPS[id].ripe;
-    ctx.beginPath(); ctx.arc(x + 24, yy - 4, 5, 0, Math.PI * 2); ctx.fill();
-    ctx.font = '14px system-ui, sans-serif';
+    const colX = x + 16 + Math.floor(i / 7) * 222;
+    const yy = y + 84 + (i % 7) * 27;
+    if (i % 2 === 0) { ctx.fillStyle = 'rgba(232,220,195,0.5)'; ctx.fillRect(colX - 6, yy - 18, 214, 24); }
+    drawCropIcon(ctx, CROPS[id], colX + 9, yy - 5, 8.5);
+    ctx.font = 'bold 15px system-ui, sans-serif';
     ctx.fillStyle = '#4a2f16';
-    ctx.fillText(`${CROPS[id].name}`, x + 36, yy);
+    ctx.fillText(CROPS[id].name, colX + 24, yy);
     ctx.font = 'bold 14px system-ui, sans-serif';
-    ctx.fillText(`×${state.seeds[id]}`, x + 150, yy);
-    ctx.fillStyle = CROPS[id].leaf;
-    ctx.beginPath(); ctx.arc(x + 244, yy - 4, 5, 0, Math.PI * 2); ctx.fill();
-    ctx.font = '14px system-ui, sans-serif';
-    ctx.fillStyle = '#4a2f16';
-    ctx.fillText(`${CROPS[id].name}`, x + 256, yy);
-    ctx.font = 'bold 14px system-ui, sans-serif';
-    ctx.fillText(`×${state.harvest[id]}`, x + 370, yy);
-    ctx.font = '12px system-ui, sans-serif';
+    ctx.fillStyle = '#2f8f3a';
+    ctx.fillText(`🌱${state.seeds[id]}`, colX + 112, yy);
     ctx.fillStyle = '#b8860b';
-    ctx.fillText(`${sellPriceFor(state, id)}c`, x + 402, yy);
+    ctx.fillText(`🧺${state.harvest[id]} · ${sellPriceFor(state, id)}c`, colX + 152, yy);
   });
-  const gy = y + 78 + CROP_IDS.length * 21 + 8;
-  ctx.font = 'bold 14px system-ui, sans-serif';
+  const gy = y + 84 + 7 * 27 + 14;
+  ctx.font = 'bold 15px system-ui, sans-serif';
   ctx.fillStyle = '#5b3a1e';
   ctx.fillText('ANIMAL GOODS', x + 16, gy);
   const goods = [['🥚 Egg', state.goods.egg, 'egg'], ['🥛 Milk', state.goods.milk, 'milk'], ['🧀 Cheese', state.goods.cheese, 'cheese'], ['🍯 Honey', state.goods.honey, 'honey']];
   goods.forEach(([label, count, id], i) => {
-    const gx = x + 16 + i * 108;
-    ctx.font = '14px system-ui, sans-serif';
+    const gx = x + 16 + i * 112;
+    ctx.font = 'bold 15px system-ui, sans-serif';
     ctx.fillStyle = '#4a2f16';
-    ctx.fillText(`${label} ×${count}`, gx, gy + 22);
-    ctx.font = '12px system-ui, sans-serif';
+    ctx.fillText(`${label} ×${count}`, gx, gy + 24);
+    ctx.font = '12.5px system-ui, sans-serif';
     ctx.fillStyle = '#b8860b';
-    ctx.fillText(`${sellPriceFor(state, id)}c each`, gx, gy + 38);
+    ctx.fillText(`sells ${sellPriceFor(state, id)}c`, gx, gy + 41);
   });
-  ctx.font = '13px system-ui, sans-serif';
+  ctx.font = 'bold 13.5px system-ui, sans-serif';
   ctx.fillStyle = '#7a4a1e';
-  ctx.fillText(`Planted ${state.stats.planted} · Harvested ${state.stats.harvested} · Sold ${state.stats.sold} · Earned ${state.stats.earned}c`, x + 16, gy + 60);
+  ctx.fillText(`Planted ${state.stats.planted} · Harvested ${state.stats.harvested} · Sold ${state.stats.sold} · Earned ${state.stats.earned}c`, x + 16, gy + 68);
 }
 
 export function drawMarketPanel(ctx, state) {
-  const x = 120, y = 104, w = 560, h = 440;
+  // price board kept to the left third of the screen so the stall, the
+  // neighbours and the farmer stay in view beside it
+  const x = 196, y = 96, w = 512, h = 470;
   panel(ctx, x, y, w, h);
-  ctx.font = 'bold 20px system-ui, sans-serif';
+  ctx.font = 'bold 21px system-ui, sans-serif';
   ctx.fillStyle = '#5b3a1e';
-  ctx.fillText('🛒 Village Market — today\'s prices', x + 16, y + 30);
+  ctx.fillText('🛒 Village Market — today\'s prices', x + 16, y + 32);
   ctx.font = '13px system-ui, sans-serif';
   ctx.fillStyle = '#7a4a1e';
-  ctx.fillText('Click a row to sell 1 · Shift-click buys 1 seed · ★ = neighbour bonus', x + 16, y + 50);
-  ctx.font = 'bold 13px system-ui, sans-serif';
+  ctx.fillText('Click a row to sell 1 · Shift-click buys 1 seed · ★ = neighbour bonus', x + 16, y + 53);
+  ctx.font = 'bold 13.5px system-ui, sans-serif';
   ctx.fillStyle = '#5b3a1e';
-  ctx.fillText('Crop', x + 16, y + 72);
-  ctx.fillText('Seed', x + 180, y + 72);
-  ctx.fillText('Sell', x + 250, y + 72);
-  ctx.fillText('Held', x + 320, y + 72);
-  ctx.fillText('Buyer', x + 400, y + 72);
+  ctx.fillText('Crop', x + 16, y + 76);
+  ctx.fillText('Seed', x + 168, y + 76);
+  ctx.fillText('Sell', x + 230, y + 76);
+  ctx.fillText('Held', x + 294, y + 76);
+  ctx.fillText('Buyer', x + 364, y + 76);
   CROP_IDS.forEach((id, i) => {
-    const yy = y + 92 + i * 20;
-    if (i % 2 === 0) { ctx.fillStyle = 'rgba(232,220,195,0.5)'; ctx.fillRect(x + 8, yy - 14, w - 16, 19); }
-    ctx.fillStyle = CROPS[id].ripe;
-    ctx.beginPath(); ctx.arc(x + 22, yy - 4, 5, 0, Math.PI * 2); ctx.fill();
-    ctx.font = '14px system-ui, sans-serif';
+    const yy = y + 98 + i * 21.5;
+    if (i % 2 === 0) { ctx.fillStyle = 'rgba(232,220,195,0.5)'; ctx.fillRect(x + 8, yy - 15, w - 16, 20); }
+    drawCropIcon(ctx, CROPS[id], x + 22, yy - 5, 8);
+    ctx.font = 'bold 14.5px system-ui, sans-serif';
     ctx.fillStyle = '#4a2f16';
-    ctx.fillText(CROPS[id].name, x + 34, yy);
-    ctx.fillText(`${CROPS[id].seedPrice}c`, x + 182, yy);
-    ctx.font = 'bold 14px system-ui, sans-serif';
+    ctx.fillText(CROPS[id].name, x + 36, yy);
+    ctx.font = '14px system-ui, sans-serif';
+    ctx.fillText(`${CROPS[id].seedPrice}c`, x + 170, yy);
+    ctx.font = 'bold 15px system-ui, sans-serif';
     ctx.fillStyle = '#b8860b';
-    ctx.fillText(`${sellPriceFor(state, id)}c`, x + 252, yy);
+    ctx.fillText(`${sellPriceFor(state, id)}c`, x + 232, yy);
     ctx.font = '14px system-ui, sans-serif';
     ctx.fillStyle = '#4a2f16';
-    ctx.fillText(`×${state.harvest[id]}`, x + 322, yy);
+    ctx.fillText(`×${state.harvest[id]}`, x + 296, yy);
     const nb = neighbourBonusFor(id);
+    ctx.font = 'bold 13.5px system-ui, sans-serif';
     ctx.fillStyle = nb ? '#c0392b' : '#a08b6d';
-    ctx.fillText(nb ? `★ ${nb.name.split(' ')[0]} +${Math.round((nb.bonus - 1) * 100)}%` : '—', x + 400, yy);
+    ctx.fillText(nb ? `★ ${nb.name.split(' ')[0]} +${Math.round((nb.bonus - 1) * 100)}%` : '—', x + 364, yy);
   });
-  const gy = y + 92 + CROP_IDS.length * 20 + 6;
-  ctx.font = 'bold 14px system-ui, sans-serif';
+  const gy = y + 98 + CROP_IDS.length * 21.5 + 10;
+  ctx.font = 'bold 14.5px system-ui, sans-serif';
   ctx.fillStyle = '#5b3a1e';
-  const goods = [['Egg', 'egg'], ['Milk', 'milk'], ['Cheese', 'cheese'], ['Honey', 'honey']];
+  const goods = [['🥚 Egg', 'egg'], ['🥛 Milk', 'milk'], ['🧀 Cheese', 'cheese'], ['🍯 Honey', 'honey']];
   goods.forEach(([label, id], i) => {
-    const gx = x + 16 + i * 136;
+    const gx = x + 16 + i * 124;
     ctx.fillText(`${label} ×${state.goods[id]}`, gx, gy + 14);
-    ctx.font = '12px system-ui, sans-serif';
+    ctx.font = '12.5px system-ui, sans-serif';
     ctx.fillStyle = '#b8860b';
     ctx.fillText(`sells ${sellPriceFor(state, id)}c`, gx, gy + 30);
-    ctx.font = 'bold 14px system-ui, sans-serif';
+    ctx.font = 'bold 14.5px system-ui, sans-serif';
     ctx.fillStyle = '#5b3a1e';
   });
-  ctx.font = '13px system-ui, sans-serif';
+  ctx.font = '11.5px system-ui, sans-serif';
   ctx.fillStyle = '#7a4a1e';
-  ctx.fillText('Upgrades at the smith: Iron tools 120c · Golden 350c · Terrace rows 150c/320c · Sprinkler 200c · Greenhouse 400c (keys U/L)', x + 16, y + h - 14);
+  ctx.fillText('Smith: Iron 120c · Golden 350c · Rows 150/320c · Sprinkler 200c · Greenhouse 400c', x + 16, gy + 50);
 }
 
 export function drawQuestPanel(ctx, state) {
@@ -268,42 +329,43 @@ export function drawQuestPanel(ctx, state) {
 }
 
 export function drawCalendarPanel(ctx, state) {
-  const x = 300, y = 110, w = 680, h = 400;
+  // four season columns across the top of the scene: the whole year at
+  // a glance, with the farm still visible below the panel
+  const x = 190, y = 96, w = 764, h = 292;
   panel(ctx, x, y, w, h);
-  ctx.font = 'bold 20px system-ui, sans-serif';
+  ctx.font = 'bold 21px system-ui, sans-serif';
   ctx.fillStyle = '#5b3a1e';
-  ctx.fillText('🗓 Season Calendar — plan your planting', x + 16, y + 30);
+  ctx.fillText('🗓 Season Calendar — plan your planting', x + 16, y + 32);
   const { season: todaySeason, dayInSeason } = seasonOf(state.day);
+  const hints = { spring: 'rain likely', summer: 'fast growth', autumn: 'storms', winter: 'slow growth' };
   SEASONS.forEach((season, si) => {
-    const sy = y + 56 + si * 76;
-    ctx.font = 'bold 15px system-ui, sans-serif';
+    const sx = x + 16 + si * 188;
+    ctx.font = 'bold 16px system-ui, sans-serif';
     ctx.fillStyle = season.id === todaySeason.id ? '#c0392b' : '#5b3a1e';
-    ctx.fillText(season.name, x + 16, sy + 16);
+    ctx.fillText(season.id === todaySeason.id ? `${season.name} ◀ today` : season.name, sx, y + 62);
+    ctx.font = '12px system-ui, sans-serif';
+    ctx.fillStyle = '#7a4a1e';
+    ctx.fillText(hints[season.id], sx, y + 79);
     for (let d = 1; d <= season.days; d++) {
-      const cx = x + 110 + (d - 1) * 76;
+      const cy = y + 90 + (d - 1) * 26;
       const isToday = season.id === todaySeason.id && d === dayInSeason;
       const fest = FESTIVALS.find((f) => f.season === season.id && f.day === d);
       ctx.fillStyle = isToday ? '#ffd93c' : '#fff3d6';
-      ctx.fillRect(cx, sy, 68, 54);
+      ctx.fillRect(sx, cy, 174, 22);
       ctx.strokeStyle = isToday ? '#c0392b' : '#b8a88e';
-      ctx.lineWidth = isToday ? 3 : 1.4;
-      ctx.strokeRect(cx, sy, 68, 54);
+      ctx.lineWidth = isToday ? 2.6 : 1.3;
+      ctx.strokeRect(sx, cy, 174, 22);
       ctx.font = 'bold 13px system-ui, sans-serif';
       ctx.fillStyle = '#4a2f16';
-      ctx.fillText(`Day ${d}`, cx + 8, sy + 18);
-      ctx.font = '11px system-ui, sans-serif';
+      ctx.fillText(`Day ${d}`, sx + 8, cy + 15.5);
       if (fest) {
+        ctx.font = 'bold 11px system-ui, sans-serif';
         ctx.fillStyle = '#c0392b';
-        ctx.fillText('🎉 ' + fest.name.split(' ')[0], cx + 6, sy + 36);
-        ctx.fillText(`prices ×${fest.priceBonus}`, cx + 6, sy + 49);
-      } else {
-        ctx.fillStyle = '#7a4a1e';
-        const hints = { spring: 'rain likely', summer: 'fast growth', autumn: 'storms', winter: 'slow growth' };
-        ctx.fillText(hints[season.id], cx + 6, sy + 38);
+        ctx.fillText(`🎉 ${fest.name} ×${fest.priceBonus}`, sx + 56, cy + 15.5);
       }
     }
   });
-  ctx.font = '13px system-ui, sans-serif';
+  ctx.font = 'bold 13.5px system-ui, sans-serif';
   ctx.fillStyle = '#7a4a1e';
   ctx.fillText('Crops grow 25% faster in their home season. Festivals raise all prices — harvest the day before!', x + 16, y + h - 14);
 }

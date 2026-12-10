@@ -168,9 +168,9 @@ export function handleCanvasClick(state, x, y, shiftKey) {
     else state.panel = state.panel === id ? 'none' : id;
     return;
   }
-  // market rows: sell / buy
-  if (state.panel === 'market' && x > 120 && x < 680 && y > 178 && y < 478) {
-    const idx = Math.floor((y - 182) / 20);
+  // market rows: sell / buy (geometry matches drawMarketPanel)
+  if (state.panel === 'market' && x > 196 && x < 708 && y > 178 && y < 500) {
+    const idx = Math.floor((y - 179) / 21.5);
     const cropId = CROP_IDS[idx];
     if (cropId) {
       if (shiftKey) {
@@ -185,7 +185,7 @@ export function handleCanvasClick(state, x, y, shiftKey) {
     }
   }
   // farmhouse: sleep
-  if (x > 30 && x < 200 && y > 60 && y < 190) { sleepAndEndDay(state); return; }
+  if (x > 30 && x < 200 && y > 76 && y < 196) { sleepAndEndDay(state); return; }
   // market stall: open market
   if (x > 940 && x < 1240 && y > 190 && y < 340) { state.panel = 'market'; return; }
   // animal pen: feed or collect with current tool
