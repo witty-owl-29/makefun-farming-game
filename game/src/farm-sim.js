@@ -1,13 +1,27 @@
 // Farm simulation for Sunmeadow Terraces: tilling, planting, watering,
-// harvesting, overnight growth, weather, pests, animal care, quests and
-// the day loop. Pure functions over state so playtests can drive them.
+// harvesting, tool targeting, overnight growth, weather, pests, animal
+// care, quests and the day loop. Pure functions over state so playtests
+// can drive them.
 
 import { CROPS, cropStageIndex, seasonGrowthFactor } from './data-crops.js';
 import { ANIMALS, QUESTS, WEATHER_KINDS, seasonOf } from './data-world.js';
-import { plotAt, unlockedRows } from './state.js';
+import { GRID_COLS, GRID_ROWS, plotAt, unlockedRows } from './state.js';
 import { rotateMarketPrices, seededRandom } from './economy.js';
 
 export const ENERGY_COST = { till: 3, plant: 2, water: 2, harvest: 3, feed: 2, spray: 2, collect: 1 };
+
+export function setTargetTile(state, col, row) {
+  if (col < 0 || row < 0 || col >= GRID_COLS || row >= GRID_ROWS) {
+    state.target = null;
+    return null;
+  }
+  state.target = { col, row };
+  return state.target;
+}
+
+export function toolTargetTile(state) {
+  return state.target || null;
+}
 
 function spendEnergy(state, amount) {
   if (state.energy < amount) return false;
@@ -24,7 +38,7 @@ export function tillSoil(state, col, row) {
   return { ok: true };
 }
 
-export function plantSeed(state, col, row, cropId) {
+export function plantCrop(state, col, row, cropId) {
   const p = plotAt(state, col, row);
   if (!p || !p.tilled) return { ok: false, reason: 'Till the soil first' };
   if (p.crop) return { ok: false, reason: 'A crop already grows here' };
@@ -183,7 +197,7 @@ export function completeQuest(state, questId) {
   return { ok: true, reward: quest.reward };
 }
 
-export function endDay(state) {
+export function advanceDay(state) {
   const grown = growCropsOvernight(state);
   const goods = produceAnimalGoods(state);
   state.day += 1;

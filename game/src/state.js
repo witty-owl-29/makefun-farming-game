@@ -45,6 +45,7 @@ export function createGameState(seed = 7) {
     message: 'Welcome to Sunmeadow Terraces! Till a plot with the hoe (1).',
     stats: { planted: 0, harvested: 0, sold: 0, earned: 0 },
     farmer: { x: 470, y: 300, dir: 'down', swing: 0, tool: 'hoe' },
+    target: null,
     panel: 'none',
     timeOfDay: 0.35,
   };
@@ -147,13 +148,18 @@ export function showcaseState(scene) {
     s.stats = { planted: 148, harvested: 96, sold: 81, earned: 1240 };
     s.selectedTool = 'can'; s.farmer.tool = 'can'; s.farmer.swing = 0.55;
     s.farmer.x = 430; s.farmer.y = 318; s.farmer.dir = 'down';
+    // the tile the can is watering: highlighted, wet sheen, droplets land here
+    s.target = { col: 6, row: 4 };
+    plotAt(s, 6, 4).watered = true;
     s.message = 'Summer Day 5 — Sun Market tomorrow: prices +50%!';
   } else if (scene === 'harvest') {
     s.day = 19; s.weather = 'sunny'; s.timeOfDay = 0.55;
     s.coins = 612; s.energy = 58;
     s.stats = { planted: 176, harvested: 131, sold: 104, earned: 1695 };
     s.selectedTool = 'scythe'; s.farmer.tool = 'scythe'; s.farmer.swing = 0.7;
-    s.farmer.x = 360; s.farmer.y = 280; s.farmer.dir = 'right';
+    // beside the ripe pepper tile the scythe is aimed at (highlighted)
+    s.farmer.x = 352; s.farmer.y = 252; s.farmer.dir = 'right';
+    s.target = { col: 6, row: 1 };
     s.panel = 'inventory';
     s.message = 'Harvest time! Pumpkins and grapes are ripe.';
   } else if (scene === 'market') {
@@ -166,7 +172,7 @@ export function showcaseState(scene) {
     s.panel = 'market';
     s.message = 'Sun Market day: Mira pays +40% for wheat!';
   } else if (scene === 'winter') {
-    s.day = 25; s.weather = 'snow'; s.timeOfDay = 0.68;
+    s.day = 25; s.weather = 'snow'; s.timeOfDay = 0.78;
     s.coins = 1040; s.energy = 81;
     s.stats = { planted: 214, harvested: 187, sold: 166, earned: 2685 };
     s.upgrades.greenhouse = true;
@@ -174,7 +180,7 @@ export function showcaseState(scene) {
     // inside the pen feeding the animals, clear of badges and pond
     s.farmer.x = 1012; s.farmer.y = 488; s.farmer.dir = 'right';
     s.panel = 'calendar';
-    s.message = 'Lantern Night tomorrow — plan the last winter harvest.';
+    s.message = 'Lantern Night in 2 days — plan the last winter harvest.';
   }
   return s;
 }

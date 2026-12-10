@@ -24,6 +24,67 @@ export function tileAtPoint(x, y) {
   return { col, row };
 }
 
+// the tile the farmer's tool is aimed at: a bright pulsing outline with
+// corner ticks and the tool's icon, so a swing visibly lands where aimed;
+// while the can swings, droplets splash onto exactly this tile
+export function drawTargetHighlight(ctx, state, t) {
+  const target = state.target;
+  if (!target) return;
+  const x = FIELD_X + target.col * TILE_W;
+  const y = FIELD_Y + target.row * TILE_H;
+  const pulse = 0.65 + Math.sin(t * 6) * 0.25;
+  ctx.strokeStyle = `rgba(255,217,60,${pulse})`;
+  ctx.lineWidth = 3.5;
+  ctx.strokeRect(x + 2, y + 2, TILE_W - 4, TILE_H - 4);
+  ctx.strokeStyle = '#fff6e8';
+  ctx.lineWidth = 2;
+  const tick = 9;
+  for (const [cx, cy, dx, dy] of [[x + 2, y + 2, 1, 1], [x + TILE_W - 2, y + 2, -1, 1], [x + 2, y + TILE_H - 2, 1, -1], [x + TILE_W - 2, y + TILE_H - 2, -1, -1]]) {
+    ctx.beginPath();
+    ctx.moveTo(cx + dx * tick, cy); ctx.lineTo(cx, cy); ctx.lineTo(cx, cy + dy * tick);
+    ctx.stroke();
+  }
+  const icons = { hoe: '⛏', seeds: '🌱', can: '💧', scythe: '🌾', feed: '🥕', spray: '🧴', basket: '🧺' };
+  ctx.font = '16px system-ui, sans-serif';
+  ctx.fillText(icons[state.selectedTool] || '•', x + TILE_W - 19, y + 17);
+  const f = state.farmer;
+  if (f.tool === 'can' && f.swing > 0.15 && f.swing < 0.9) {
+    const { x: cx, y: cy } = tileCenter(target.col, target.row);
+    ctx.fillStyle = 'rgba(90,170,240,0.9)';
+    for (let i = 0; i < 6; i++) {
+      const dx = Math.sin(t * 11 + i * 1.7) * 13;
+      const dy = ((t * 70 + i * 9) % 16) - 8;
+      ctx.beginPath(); ctx.arc(cx + dx, cy + dy, 2.3, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(90,170,240,0.55)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.ellipse(cx, cy + 9, 15 + Math.sin(t * 8) * 2, 4.5, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+}
+
+// dusk lanterns: warm radial glows at the farmhouse door, the market
+// stall and the animal pen, so the day visibly ends instead of dragging
+export function drawLanternGlow(ctx, state, t) {
+  if (state.timeOfDay < 0.6) return;
+  // dusk wash over the world so evening reads as the day ending
+  const dusk = Math.min(0.17, 0.07 + (state.timeOfDay - 0.6) * 0.4);
+  ctx.fillStyle = `rgba(64,54,120,${dusk})`;
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  const spots = [[112, 168], [1090, 262], [1090, 458], [730, 560]];
+  for (const [lx, ly] of spots) {
+    const flicker = 52 + Math.sin(t * 7 + lx) * 4;
+    const glow = ctx.createRadialGradient(lx, ly, 2, lx, ly, flicker);
+    glow.addColorStop(0, 'rgba(255,214,120,0.55)');
+    glow.addColorStop(1, 'rgba(255,214,120,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(lx, ly, flicker, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffd678';
+    ctx.beginPath(); ctx.arc(lx, ly, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 1.6;
+    ctx.strokeRect(lx - 4.5, ly - 6, 9, 12);
+  }
+}
+
 function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
@@ -679,13 +740,16 @@ export function drawFarmer(ctx, state, t) {
   ctx.strokeStyle = '#f2c48d'; ctx.lineWidth = 5; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(x + (f.dir === 'left' ? -10 : 10), y - 8); ctx.lineTo(handX, y + 2); ctx.stroke();
   drawToolInHand(ctx, f.tool, handX, y + 2, f.dir === 'left' ? Math.PI - swingAngle : swingAngle);
-  // water droplets while the can swings
+  // water droplets while the can swings: they arc from the spout to the
+  // targeted tile, so the water visibly lands where the tool is aimed
   if (f.tool === 'can' && f.swing > 0.15 && f.swing < 0.9) {
     ctx.fillStyle = 'rgba(90,170,240,0.85)';
+    const aim = state.target ? tileCenter(state.target.col, state.target.row) : { x: handX + 30, y: y + 18 };
     for (let i = 0; i < 7; i++) {
-      const dx = 18 + i * 4 + Math.sin(t * 9 + i) * 2;
-      const dy = 6 + ((t * 60 + i * 7) % 22);
-      ctx.beginPath(); ctx.arc(handX + dx, y + dy, 2.2, 0, Math.PI * 2); ctx.fill();
+      const k = ((t * 1.4 + i / 7) % 1);
+      const dx = handX + 12 + (aim.x - handX - 12) * k + Math.sin(t * 9 + i) * 2;
+      const dy = y + 8 + (aim.y - y - 8) * k * k;
+      ctx.beginPath(); ctx.arc(dx, dy, 2.2, 0, Math.PI * 2); ctx.fill();
     }
   }
   ctx.restore();
@@ -1141,6 +1205,7 @@ export function drawScarecrowAndCrates(ctx, state, t) {
 export function drawWorld(ctx, state, t) {
   drawSkyAndHills(ctx, state, t);
   drawTerraces(ctx, state, t);
+  drawTargetHighlight(ctx, state, t);
   drawFarmhouse(ctx, state, t);
   drawScarecrowAndCrates(ctx, state, t);
   drawPondAndQuestBoard(ctx, state, t);
@@ -1148,5 +1213,6 @@ export function drawWorld(ctx, state, t) {
   drawAnimals(ctx, state, t);
   drawGreenhouseAndWell(ctx, state, t);
   drawFarmer(ctx, state, t);
+  drawLanternGlow(ctx, state, t);
   drawWeatherFx(ctx, state, t);
 }

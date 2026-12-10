@@ -6,7 +6,7 @@ import { createGameState, loadGame, saveGame, showcaseState } from './state.js';
 import { rotateMarketPrices } from './economy.js';
 import { drawWorld, VIEW_H, VIEW_W } from './render-world.js';
 import { drawHud } from './render-hud.js';
-import { handleCanvasClick, handleKeyDown, handleKeyUp, moveFarmer } from './input.js';
+import { handleCanvasClick, handleKeyDown, handleKeyUp, handleMouseMove, moveFarmer } from './input.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -66,6 +66,12 @@ canvas.addEventListener('click', (event) => {
   const x = ((event.clientX - rect.left) / rect.width) * VIEW_W;
   const y = ((event.clientY - rect.top) / rect.height) * VIEW_H;
   handleCanvasClick(state, x, y, event.shiftKey);
+});
+canvas.addEventListener('mousemove', (event) => {
+  const rect = canvas.getBoundingClientRect();
+  const x = ((event.clientX - rect.left) / rect.width) * VIEW_W;
+  const y = ((event.clientY - rect.top) / rect.height) * VIEW_H;
+  handleMouseMove(state, x, y);
 });
 window.addEventListener('beforeunload', () => saveGame(state));
 

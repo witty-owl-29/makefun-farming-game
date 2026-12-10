@@ -4,8 +4,8 @@
 
 import { CROP_IDS } from './data-crops.js';
 import { TOOLS, TOOL_TIERS } from './data-world.js';
-import { collectGoods, completeQuest, endDay, feedAnimals, harvestTile, plantSeed, sprayTile, tillSoil, waterTile } from './farm-sim.js';
-import { buySeed, buyToolTier, buyUpgrade, sellItem } from './economy.js';
+import { advanceDay, collectGoods, completeQuest, feedAnimals, harvestTile, plantCrop, setTargetTile, sprayTile, tillSoil, waterTile } from './farm-sim.js';
+import { buySeed, buyToolTier, buyUpgrade, sellGoods } from './economy.js';
 import { loadGame, saveGame } from './state.js';
 import { tileAtPoint, tileCenter } from './render-world.js';
 import { playCoinSound, playDayBell, playErrorBuzz, playToolSound } from './audio.js';
@@ -20,10 +20,17 @@ export function areaTilesAround(state, col, row) {
   return tiles;
 }
 
+export function handleMouseMove(state, x, y) {
+  const tile = tileAtPoint(x, y);
+  if (tile) setTargetTile(state, tile.col, tile.row);
+  else state.target = null;
+}
+
 export function applyToolAtTile(state, col, row) {
   const tool = state.selectedTool;
   state.farmer.tool = tool;
   state.farmer.swing = 0.01;
+  setTargetTile(state, col, row);
   const center = tileCenter(col, row);
   state.farmer.dir = center.x < state.farmer.x ? 'left' : 'right';
   let last = { ok: false, reason: 'Nothing happened' };
@@ -31,7 +38,7 @@ export function applyToolAtTile(state, col, row) {
   for (const tile of areaTilesAround(state, col, row)) {
     let result;
     if (tool === 'hoe') result = tillSoil(state, tile.col, tile.row);
-    else if (tool === 'seeds') result = plantSeed(state, tile.col, tile.row, state.selectedSeed);
+    else if (tool === 'seeds') result = plantCrop(state, tile.col, tile.row, state.selectedSeed);
     else if (tool === 'can') result = waterTile(state, tile.col, tile.row);
     else if (tool === 'scythe') result = harvestTile(state, tile.col, tile.row);
     else if (tool === 'spray') result = sprayTile(state, tile.col, tile.row);
@@ -83,7 +90,7 @@ export function cycleSeed(state, step = 1) {
 }
 
 export function sleepAndEndDay(state) {
-  const result = endDay(state);
+  const result = advanceDay(state);
   playDayBell();
   saveGame(state);
   return result;
@@ -169,15 +176,15 @@ export function handleCanvasClick(state, x, y, shiftKey) {
     return;
   }
   // market rows: sell / buy (geometry matches drawMarketPanel)
-  if (state.panel === 'market' && x > 196 && x < 708 && y > 178 && y < 500) {
-    const idx = Math.floor((y - 179) / 21.5);
+  if (state.panel === 'market' && x > 196 && x < 708 && y > 180 && y < 488) {
+    const idx = Math.floor((y - 180) / 22);
     const cropId = CROP_IDS[idx];
     if (cropId) {
       if (shiftKey) {
         const r = buySeed(state, cropId, 1);
         state.message = r.ok ? `Bought 1 ${cropId} seed for ${r.cost}c.` : r.reason;
       } else {
-        const r = sellItem(state, cropId, 1);
+        const r = sellGoods(state, cropId, 1);
         state.message = r.ok ? `Sold 1 ${cropId} for ${r.earned}c${r.neighbour ? ` (${r.neighbour} bonus!)` : ''}.` : r.reason;
         if (r.ok) playCoinSound();
       }
