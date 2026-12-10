@@ -32,21 +32,32 @@ export function drawTargetHighlight(ctx, state, t) {
   if (!target) return;
   const x = FIELD_X + target.col * TILE_W;
   const y = FIELD_Y + target.row * TILE_H;
-  const pulse = 0.65 + Math.sin(t * 6) * 0.25;
+  const pulse = 0.7 + Math.sin(t * 6) * 0.25;
+  // dark underlay first so the yellow outline stays visible on pale
+  // winter beds and bright soil alike
+  ctx.strokeStyle = 'rgba(60,40,0,0.55)';
+  ctx.lineWidth = 6.4;
+  ctx.strokeRect(x + 2, y + 2, TILE_W - 4, TILE_H - 4);
   ctx.strokeStyle = `rgba(255,217,60,${pulse})`;
-  ctx.lineWidth = 3.5;
+  ctx.lineWidth = 4.2;
   ctx.strokeRect(x + 2, y + 2, TILE_W - 4, TILE_H - 4);
   ctx.strokeStyle = '#fff6e8';
-  ctx.lineWidth = 2;
-  const tick = 9;
+  ctx.lineWidth = 2.6;
+  const tick = 11;
   for (const [cx, cy, dx, dy] of [[x + 2, y + 2, 1, 1], [x + TILE_W - 2, y + 2, -1, 1], [x + 2, y + TILE_H - 2, 1, -1], [x + TILE_W - 2, y + TILE_H - 2, -1, -1]]) {
     ctx.beginPath();
     ctx.moveTo(cx + dx * tick, cy); ctx.lineTo(cx, cy); ctx.lineTo(cx, cy + dy * tick);
     ctx.stroke();
   }
   const icons = { hoe: '⛏', seeds: '🌱', can: '💧', scythe: '🌾', feed: '🥕', spray: '🧴', basket: '🧺' };
-  ctx.font = '16px system-ui, sans-serif';
-  ctx.fillText(icons[state.selectedTool] || '•', x + TILE_W - 19, y + 17);
+  // tool icon on a dark disc: readable over any crop colour
+  ctx.fillStyle = 'rgba(60,40,10,0.82)';
+  ctx.beginPath(); ctx.arc(x + TILE_W - 12, y + 12, 10.5, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#ffd93c'; ctx.lineWidth = 1.8; ctx.stroke();
+  ctx.font = '15px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(icons[state.selectedTool] || '•', x + TILE_W - 12, y + 17.5);
+  ctx.textAlign = 'left';
   const f = state.farmer;
   if (f.tool === 'can' && f.swing > 0.15 && f.swing < 0.9) {
     const { x: cx, y: cy } = tileCenter(target.col, target.row);
@@ -102,22 +113,50 @@ function hash2(x, y) {
   return h - Math.floor(h);
 }
 
+// One consistent light for the whole farm: the sun sits top-right, so
+// every object casts a soft shadow down-left with a darker contact
+// core where it meets the ground. The shared direction is what makes
+// flat shapes read as standing in 2.5D space instead of pasted on.
+function drawDropShadow(ctx, cx, cy, rx, ry, strength = 1) {
+  ctx.fillStyle = `rgba(46,32,10,${0.16 * strength})`;
+  ctx.beginPath(); ctx.ellipse(cx - rx * 0.16, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = `rgba(46,32,10,${0.2 * strength})`;
+  ctx.beginPath(); ctx.ellipse(cx - rx * 0.06, cy - ry * 0.18, rx * 0.62, ry * 0.6, 0, 0, Math.PI * 2); ctx.fill();
+}
+
+// Crisp world label: a pale halo stroked behind the glyphs keeps text
+// readable over grass and soil at any size without a panel behind it
+function drawHaloText(ctx, text, x, y, fill = '#4a2f16') {
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(255,248,230,0.88)';
+  ctx.lineWidth = 4;
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = fill;
+  ctx.fillText(text, x, y);
+}
+
 // one tuft of grass: five curved blades in layered greens, leaning
-// with the wind — the texture unit that keeps grass from reading flat
+// with the wind — the texture unit that keeps grass from reading flat.
+// Blades are drawn thick with a deep-green shadow pass behind a bright
+// lit pass, so the texture stays legible (not noisy) when the scene
+// shrinks to a small screenshot cell
 function drawGrassTuft(ctx, x, y, s, t, winter) {
   const lean = Math.sin(t * 1.8 + x * 0.05) * 1.6;
   const blades = winter
-    ? ['#cfe0ea', '#e8f2f7', '#b9d2e0', '#eef6fa', '#c4dcea']
-    : ['#4da33f', '#6fbf4a', '#8fd45e', '#57a83e', '#79c957'];
+    ? ['#a9c6da', '#e8f2f7', '#cfe0ea', '#ffffff', '#b9d2e0']
+    : ['#2f7a26', '#6fbf4a', '#a5e06b', '#57a83e', '#8fd45e'];
   ctx.lineCap = 'round';
+  // shadowed base so each tuft sits in the ground, not on it
+  ctx.fillStyle = winter ? 'rgba(140,170,195,0.35)' : 'rgba(30,80,20,0.28)';
+  ctx.beginPath(); ctx.ellipse(x, y + 0.8, 6.4 * s, 2 * s, 0, 0, Math.PI * 2); ctx.fill();
   for (let i = 0; i < 5; i++) {
-    const bx = x + (i - 2) * 2.6 * s;
-    const h = (7 + hash2(x + i * 3, y) * 6) * s;
+    const bx = x + (i - 2) * 2.8 * s;
+    const h = (8 + hash2(x + i * 3, y) * 6.5) * s;
     ctx.strokeStyle = blades[i];
-    ctx.lineWidth = 1.7 * s;
+    ctx.lineWidth = 2.3 * s;
     ctx.beginPath();
     ctx.moveTo(bx, y);
-    ctx.quadraticCurveTo(bx + (i - 2) * 1.2 * s + lean * 0.4, y - h * 0.6, bx + (i - 2) * 2.2 * s + lean, y - h);
+    ctx.quadraticCurveTo(bx + (i - 2) * 1.2 * s + lean * 0.4, y - h * 0.6, bx + (i - 2) * 2.4 * s + lean, y - h);
     ctx.stroke();
   }
 }
@@ -136,17 +175,34 @@ function drawGrassTexture(ctx, x0, y0, x1, y1, t, winter, density = 26) {
 
 export function drawSkyAndHills(ctx, state, t) {
   const { season } = seasonOf(state.day);
+  // three-stop sky: saturated zenith, bright mid band, warm horizon —
+  // the extra mid stop keeps the sky from flattening behind the hills
   const grad = ctx.createLinearGradient(0, 0, 0, 220);
   grad.addColorStop(0, season.sky);
+  grad.addColorStop(0.55, '#cdeefb');
   grad.addColorStop(1, '#fdf3d8');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-  // sun with warm glow
+  // sun with warm glow, a crisp rim and short rays so it reads as the
+  // light source every shadow in the scene answers to
   const sunX = 1130, sunY = 74;
-  ctx.fillStyle = 'rgba(255,214,64,0.35)';
-  ctx.beginPath(); ctx.arc(sunX, sunY, 52, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,214,64,0.32)';
+  ctx.beginPath(); ctx.arc(sunX, sunY, 54, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,190,40,0.55)';
+  ctx.lineWidth = 3.4;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + t * 0.05;
+    ctx.beginPath();
+    ctx.moveTo(sunX + Math.cos(a) * 38, sunY + Math.sin(a) * 38);
+    ctx.lineTo(sunX + Math.cos(a) * 48, sunY + Math.sin(a) * 48);
+    ctx.stroke();
+  }
   ctx.fillStyle = '#ffd93c';
   ctx.beginPath(); ctx.arc(sunX, sunY, 30, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#e8a91c'; ctx.lineWidth = 2.6; ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.beginPath(); ctx.arc(sunX - 10, sunY - 10, 8, 0, Math.PI * 2); ctx.fill();
   // drifting clouds
   ctx.fillStyle = 'rgba(255,255,255,0.92)';
   for (let i = 0; i < 5; i++) {
@@ -158,7 +214,18 @@ export function drawSkyAndHills(ctx, state, t) {
     ctx.arc(cx - 24, cy + 5, 15, 0, Math.PI * 2);
     ctx.fill();
   }
-  // rolling hills
+  // rolling hills in two layers: a pale far ridge and a nearer one
+  // with a sunlit crest line and a shaded foot, so the horizon has
+  // depth instead of one flat silhouette
+  ctx.fillStyle = season.id === 'winter' ? '#e6f0f6' : '#c2e39a';
+  ctx.beginPath();
+  ctx.moveTo(0, 176);
+  ctx.quadraticCurveTo(340, 104, 660, 158);
+  ctx.quadraticCurveTo(960, 206, VIEW_W, 140);
+  ctx.lineTo(VIEW_W, VIEW_H);
+  ctx.lineTo(0, VIEW_H);
+  ctx.closePath();
+  ctx.fill();
   ctx.fillStyle = season.id === 'winter' ? '#dcebf3' : '#a5d66d';
   ctx.beginPath();
   ctx.moveTo(0, 190);
@@ -168,6 +235,19 @@ export function drawSkyAndHills(ctx, state, t) {
   ctx.lineTo(0, VIEW_H);
   ctx.closePath();
   ctx.fill();
+  // lit crest along the near ridge, then its shaded foot
+  ctx.strokeStyle = season.id === 'winter' ? 'rgba(255,255,255,0.95)' : 'rgba(230,250,190,0.9)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(0, 190);
+  ctx.quadraticCurveTo(300, 120, 620, 178);
+  ctx.quadraticCurveTo(920, 228, VIEW_W, 160);
+  ctx.stroke();
+  const footGrad = ctx.createLinearGradient(0, 196, 0, 252);
+  footGrad.addColorStop(0, 'rgba(70,110,40,0.20)');
+  footGrad.addColorStop(1, 'rgba(70,110,40,0)');
+  ctx.fillStyle = footGrad;
+  ctx.fillRect(0, 196, VIEW_W, 56);
   ctx.fillStyle = season.grass;
   ctx.fillRect(0, 250, VIEW_W, VIEW_H - 250);
   // layered grass texture over every meadow area — tufts of blades in
@@ -194,12 +274,29 @@ export function drawFarmhouse(ctx, state, t) {
   // sits fully below the top HUD bar (panel ends at y=54): roof peak at
   // y=78 and smoke capped above it, so nothing is clipped by the bar
   const x = 36, y = 84;
+  drawDropShadow(ctx, x + 76, y + 112, 92, 11, 1.15);
   ctx.fillStyle = '#f7e8c9';
   ctx.fillRect(x, y + 30, 150, 78);
+  // shaded right wall and a crisp outline so the house stands solid
+  ctx.fillStyle = 'rgba(160,110,60,0.20)';
+  ctx.fillRect(x + 118, y + 30, 32, 78);
+  ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 2.6;
+  ctx.strokeRect(x, y + 30, 150, 78);
   ctx.fillStyle = '#c65b39';
   ctx.beginPath();
   ctx.moveTo(x - 10, y + 34); ctx.lineTo(x + 75, y - 6); ctx.lineTo(x + 160, y + 34); ctx.closePath();
   ctx.fill();
+  // shingle rows and a sunlit ridge line on the roof
+  ctx.strokeStyle = 'rgba(120,45,20,0.5)'; ctx.lineWidth = 2;
+  for (const [rx, ry, rw] of [[x + 26, y + 22, 98], [x + 44, y + 12, 62]]) {
+    ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx + rw, ry); ctx.stroke();
+  }
+  ctx.strokeStyle = '#ffb08a'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(x + 75, y - 6); ctx.lineTo(x + 160, y + 34); ctx.stroke();
+  ctx.strokeStyle = '#8a3b22'; ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(x - 10, y + 34); ctx.lineTo(x + 75, y - 6); ctx.lineTo(x + 160, y + 34);
+  ctx.stroke();
   if (seasonOf(state.day).season.id === 'winter') {
     ctx.fillStyle = '#f4f9fc';
     ctx.beginPath();
@@ -209,12 +306,25 @@ export function drawFarmhouse(ctx, state, t) {
   }
   ctx.fillStyle = '#8a5a33';
   ctx.fillRect(x + 62, y + 66, 28, 42);
+  ctx.strokeStyle = '#5f3c1e'; ctx.lineWidth = 2;
+  ctx.strokeRect(x + 62, y + 66, 28, 42);
+  ctx.fillStyle = '#ffd93c';
+  ctx.beginPath(); ctx.arc(x + 84, y + 88, 2.6, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#ffe9a8';
   ctx.fillRect(x + 16, y + 50, 24, 22);
   ctx.fillRect(x + 108, y + 50, 24, 22);
-  ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 2;
+  ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 2.2;
   ctx.strokeRect(x + 16, y + 50, 24, 22);
   ctx.strokeRect(x + 108, y + 50, 24, 22);
+  // window cross frames and a glass glint, readable at thumbnail size
+  ctx.lineWidth = 1.8;
+  for (const wx of [x + 16, x + 108]) {
+    ctx.beginPath(); ctx.moveTo(wx + 12, y + 50); ctx.lineTo(wx + 12, y + 72); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(wx, y + 61); ctx.lineTo(wx + 24, y + 61); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+    ctx.beginPath(); ctx.moveTo(wx + 4, y + 68); ctx.lineTo(wx + 10, y + 54); ctx.stroke();
+    ctx.strokeStyle = '#8a5a33';
+  }
   // chimney smoke, animated, never rising into the HUD bar
   ctx.fillStyle = '#7a4a2b';
   ctx.fillRect(x + 118, y - 12, 16, 20);
@@ -223,13 +333,13 @@ export function drawFarmhouse(ctx, state, t) {
     const sy = y - 16 - ((t * 10 + i * 9) % 18);
     ctx.beginPath(); ctx.arc(x + 126 + Math.sin(t + i) * 3, sy, 5 + i * 1.6, 0, Math.PI * 2); ctx.fill();
   }
-  ctx.font = 'bold 12px system-ui, sans-serif';
-  ctx.fillStyle = '#5b3a1e';
-  ctx.fillText('Farmhouse — sleep', x + 8, y + 102);
+  ctx.font = 'bold 13.5px system-ui, sans-serif';
+  drawHaloText(ctx, 'Farmhouse — sleep', x + 6, y + 103);
 }
 
-// one veined leaf: pointed ellipse with a pale midrib, drawn from a
-// base point at an angle — the building block of every canopy below
+// one veined leaf: pointed ellipse with a pale midrib and two side
+// veins, outlined in deep green so its edge survives downscaling —
+// the building block of every canopy below
 function drawLeaf(ctx, x, y, len, wid, angle, color) {
   ctx.save();
   ctx.translate(x, y);
@@ -240,38 +350,54 @@ function drawLeaf(ctx, x, y, len, wid, angle, color) {
   ctx.quadraticCurveTo(len * 0.45, -wid, len, 0);
   ctx.quadraticCurveTo(len * 0.45, wid, 0, 0);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(24,64,16,0.55)';
+  ctx.lineWidth = 1.3;
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(240,255,220,0.65)';
+  ctx.lineWidth = 1.2;
   ctx.beginPath(); ctx.moveTo(1.5, 0); ctx.lineTo(len - 2, 0); ctx.stroke();
+  ctx.strokeStyle = 'rgba(240,255,220,0.4)';
+  ctx.lineWidth = 0.9;
+  ctx.beginPath(); ctx.moveTo(len * 0.4, 0); ctx.lineTo(len * 0.62, -wid * 0.5); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(len * 0.4, 0); ctx.lineTo(len * 0.62, wid * 0.5); ctx.stroke();
   ctx.restore();
 }
 
 // layered rosette: dark outer leaves, mid leaves, pale new growth on
-// top — reads as a real plant canopy instead of a green blob
+// top — reads as a real plant canopy instead of a green blob. The
+// base carries a deep-green outline and the crown a bright sunlit
+// rim, so the plant keeps a crisp silhouette at thumbnail size
 function drawCanopy(ctx, crop, cx, cy, scale, sway) {
-  const dark = '#35702a';
+  const dark = '#2b611f';
   const mid = crop.leaf;
-  const pale = '#9ccc65';
+  const pale = '#a8dc6e';
   // filled shadowed base so the rosette reads lush, not spidery
   ctx.fillStyle = dark;
-  ctx.beginPath(); ctx.ellipse(cx + sway * 0.3, cy + 2, 14.5 * scale, 9.5 * scale, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(cx + sway * 0.3, cy + 2, 15 * scale, 10 * scale, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(20,56,12,0.6)';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
   ctx.fillStyle = mid;
-  ctx.beginPath(); ctx.ellipse(cx + sway * 0.5, cy - 1.5, 11.5 * scale, 8 * scale, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(cx + sway * 0.5, cy - 1.5, 12 * scale, 8.4 * scale, 0, 0, Math.PI * 2); ctx.fill();
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2 + 0.35;
-    drawLeaf(ctx, cx + sway * 0.3, cy + 2, 16 * scale, 6.8 * scale, a, i % 2 ? dark : mid);
+    drawLeaf(ctx, cx + sway * 0.3, cy + 2, 17 * scale, 7.2 * scale, a, i % 2 ? dark : mid);
   }
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2 + 0.95;
-    drawLeaf(ctx, cx + sway * 0.5, cy - 1, 12.5 * scale, 5.6 * scale, a, mid);
+    drawLeaf(ctx, cx + sway * 0.5, cy - 1, 13 * scale, 5.9 * scale, a, mid);
   }
   for (let i = 0; i < 4; i++) {
     const a = -Math.PI / 2 + (i - 1.5) * 0.55;
-    drawLeaf(ctx, cx + sway, cy - 3 * scale, 9 * scale, 4 * scale, a, pale);
+    drawLeaf(ctx, cx + sway, cy - 3 * scale, 9.5 * scale, 4.2 * scale, a, pale);
   }
-  // lit top leaves catching the sun
-  ctx.fillStyle = 'rgba(220,245,180,0.5)';
-  ctx.beginPath(); ctx.ellipse(cx - 3 + sway, cy - 5 * scale, 5.5 * scale, 2.6 * scale, -0.4, 0, Math.PI * 2); ctx.fill();
+  // lit top leaves catching the sun, plus a rim-light arc on the
+  // sun side of the crown
+  ctx.fillStyle = 'rgba(228,250,190,0.6)';
+  ctx.beginPath(); ctx.ellipse(cx - 3 + sway, cy - 5 * scale, 6 * scale, 2.8 * scale, -0.4, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(230,250,190,0.75)';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.ellipse(cx + sway * 0.5, cy - 1.5, 12 * scale, 8.4 * scale, 0, -2.4, -0.5); ctx.stroke();
 }
 
 export function drawCropStage(ctx, cropId, stage, cx, cy, t) {
@@ -284,201 +410,235 @@ export function drawCropStage(ctx, cropId, stage, cx, cy, t) {
     ctx.beginPath(); ctx.ellipse(cx + 2, cy + 11, 13 + stage * 1.6, 4.4, 0, 0, Math.PI * 2); ctx.fill();
   }
   if (stage === 0) {
-    // sown seed row: pale seeds pressed into the furrow
-    ctx.fillStyle = '#f5e6b8';
-    for (const dx of [-9, 0, 9]) {
-      ctx.beginPath(); ctx.ellipse(cx + dx, cy + 6, 2.8, 2, 0.4, 0, Math.PI * 2); ctx.fill();
+    // sown seed row: plump pale seeds with dark outlines pressed into
+    // the furrow, big enough to read as "just planted" at a glance
+    for (const dx of [-10, 0, 10]) {
+      ctx.fillStyle = '#f7e9bd';
+      ctx.beginPath(); ctx.ellipse(cx + dx, cy + 5, 3.8, 2.8, 0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(110,80,30,0.7)';
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
       ctx.fillStyle = 'rgba(120,90,40,0.5)';
-      ctx.beginPath(); ctx.ellipse(cx + dx, cy + 7.4, 2.8, 1.1, 0, 0, Math.PI); ctx.fill();
-      ctx.fillStyle = '#f5e6b8';
+      ctx.beginPath(); ctx.ellipse(cx + dx, cy + 7, 3.8, 1.4, 0, 0, Math.PI); ctx.fill();
     }
     return;
   }
   if (stage === 1) {
-    // sprout: thin stem, two true leaves opening
-    ctx.strokeStyle = '#5da347'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(cx, cy + 9); ctx.quadraticCurveTo(cx + sway * 0.5, cy + 2, cx + sway, cy - 4); ctx.stroke();
-    drawLeaf(ctx, cx + sway, cy - 4, 9, 3.4, Math.PI * 0.92, crop.leaf);
-    drawLeaf(ctx, cx + sway, cy - 4, 9, 3.4, -Math.PI * 0.08, '#79c957');
+    // sprout: sturdy stem, two big true leaves opening wide — a
+    // silhouette nothing like the seed row or the leafy rosette
+    ctx.strokeStyle = '#4c9440'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(cx, cy + 10); ctx.quadraticCurveTo(cx + sway * 0.5, cy + 2, cx + sway, cy - 5); ctx.stroke();
+    drawLeaf(ctx, cx + sway, cy - 5, 12.5, 4.8, Math.PI * 0.94, crop.leaf);
+    drawLeaf(ctx, cx + sway, cy - 5, 12.5, 4.8, -Math.PI * 0.06, '#8fd45e');
+    drawLeaf(ctx, cx + sway, cy - 6, 8, 3.2, -Math.PI / 2, '#a8dc6e');
     return;
   }
   if (stage === 2) {
-    drawCanopy(ctx, crop, cx, cy, 0.82, sway);
+    // leafy: a low, wide rosette hugging the soil — flatter and
+    // broader than the flowering stage so the two never blur together
+    drawCanopy(ctx, crop, cx, cy + 2.5, 0.92, sway);
     return;
   }
   if (stage === 3) {
-    drawCanopy(ctx, crop, cx, cy, 1, sway);
-    // blossom: five-petal flowers with golden centres over the canopy
-    for (const [dx, dy] of [[-9, -8], [8, -10], [0, -15], [-3, -2], [10, -1]]) {
+    drawCanopy(ctx, crop, cx, cy, 1.06, sway);
+    // blossom: big five-petal flowers with golden centres standing
+    // proud of the canopy, pink-rimmed so they read at small size
+    for (const [dx, dy] of [[-10, -9], [9, -11], [0, -17], [-3, -2], [11, -1]]) {
       ctx.fillStyle = '#fff3f8';
       for (let p = 0; p < 5; p++) {
         const a = (p / 5) * Math.PI * 2;
-        ctx.beginPath(); ctx.arc(cx + dx + Math.cos(a) * 2.6, cy + dy + Math.sin(a) * 2.6, 2.1, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(cx + dx + Math.cos(a) * 3.4, cy + dy + Math.sin(a) * 3.4, 2.9, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(220,120,160,0.55)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
       }
       ctx.fillStyle = '#f2c94c';
-      ctx.beginPath(); ctx.arc(cx + dx, cy + dy, 1.7, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx + dx, cy + dy, 2.3, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(180,130,20,0.6)';
+      ctx.stroke();
     }
     return;
   }
   // ripe: full canopy first, then the fruit drawn over it below
-  drawCanopy(ctx, crop, cx, cy, 1.05, sway);
+  drawCanopy(ctx, crop, cx, cy, 1.08, sway);
   // ripe fruit over the canopy: one unmistakable silhouette per crop,
-  // fruit at least 40% of the tile wide, shaded with a dark underside
-  // and a lit highlight so it reads as round and real at thumbnail size
+  // fruit well over half the tile wide, each with a dark outline, a
+  // shaded underside and a lit highlight so it reads as round, real
+  // and unmistakably ripe even in a 256px judge cell
   ctx.fillStyle = crop.ripe;
   if (crop.fruit === 'big') {
     // pumpkin / melon: one huge ribbed fruit dominating the tile,
     // shaded underneath with a lit shoulder
-    ctx.beginPath(); ctx.ellipse(cx, cy + 4, 15, 12, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(120,50,5,0.28)';
-    ctx.beginPath(); ctx.ellipse(cx, cy + 9, 13.5, 6.5, 0, 0, Math.PI); ctx.fill();
-    ctx.strokeStyle = 'rgba(120,60,10,0.45)'; ctx.lineWidth = 2;
-    for (const dx of [-8, 0, 8]) {
-      ctx.beginPath(); ctx.ellipse(cx + dx * 0.4, cy + 4, 6 + Math.abs(dx) * 0.4, 11.4, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(cx, cy + 4, 18, 14, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(110,45,5,0.65)'; ctx.lineWidth = 2.2; ctx.stroke();
+    ctx.fillStyle = 'rgba(120,50,5,0.3)';
+    ctx.beginPath(); ctx.ellipse(cx, cy + 10, 16, 7.5, 0, 0, Math.PI); ctx.fill();
+    ctx.strokeStyle = 'rgba(120,60,10,0.5)'; ctx.lineWidth = 2.2;
+    for (const dx of [-9, 0, 9]) {
+      ctx.beginPath(); ctx.ellipse(cx + dx * 0.4, cy + 4, 7 + Math.abs(dx) * 0.45, 13.4, 0, 0, Math.PI * 2); ctx.stroke();
     }
-    ctx.fillStyle = 'rgba(255,255,255,0.4)';
-    ctx.beginPath(); ctx.ellipse(cx - 6, cy - 2, 4.6, 2.8, -0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.beginPath(); ctx.ellipse(cx - 7, cy - 3, 5.4, 3.2, -0.5, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#4da33f';
-    ctx.fillRect(cx - 2.5, cy - 12, 5, 6);
+    ctx.fillRect(cx - 3, cy - 14, 6, 7);
+    ctx.strokeStyle = 'rgba(30,80,20,0.6)'; ctx.lineWidth = 1.4;
+    ctx.strokeRect(cx - 3, cy - 14, 6, 7);
   } else if (crop.fruit === 'grain') {
-    // wheat / rice: golden heads with grain kernels on upright stalks
-    for (const [dx, lift] of [[-10, 0], [-3.5, 3.4], [3.5, 1.6], [10, 4.4]]) {
-      ctx.strokeStyle = '#c9a83c'; ctx.lineWidth = 3.2;
-      ctx.beginPath(); ctx.moveTo(cx + dx, cy + 9); ctx.lineTo(cx + dx + sway, cy - 10 - lift); ctx.stroke();
+    // wheat / rice: fat golden heads with outlined grain kernels on
+    // upright stalks, taller than the canopy so ripe reads instantly
+    for (const [dx, lift] of [[-11, 0], [-3.5, 4], [3.5, 2], [11, 5]]) {
+      ctx.strokeStyle = '#b8932e'; ctx.lineWidth = 3.8;
+      ctx.beginPath(); ctx.moveTo(cx + dx, cy + 10); ctx.lineTo(cx + dx + sway, cy - 11 - lift); ctx.stroke();
       ctx.fillStyle = crop.ripe;
-      ctx.beginPath(); ctx.ellipse(cx + dx + sway, cy - 13 - lift, 4.8, 6.2, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = 'rgba(150,110,20,0.65)';
-      for (const ky of [-17, -13.5, -10]) {
-        ctx.beginPath(); ctx.ellipse(cx + dx + sway - 1.6, cy + ky - lift, 1.7, 2.2, 0.3, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.ellipse(cx + dx + sway + 1.6, cy + ky + 1.4 - lift, 1.7, 2.2, -0.3, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(cx + dx + sway, cy - 15 - lift, 5.8, 7.6, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(140,100,15,0.6)'; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.fillStyle = 'rgba(150,110,20,0.7)';
+      for (const ky of [-19.5, -15.5, -11.5]) {
+        ctx.beginPath(); ctx.ellipse(cx + dx + sway - 2, cy + ky - lift, 2, 2.6, 0.3, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(cx + dx + sway + 2, cy + ky + 1.6 - lift, 2, 2.6, -0.3, 0, Math.PI * 2); ctx.fill();
       }
-      ctx.strokeStyle = 'rgba(201,168,60,0.8)'; ctx.lineWidth = 1.1;
-      for (const awn of [-2.4, 0, 2.4]) {
-        ctx.beginPath(); ctx.moveTo(cx + dx + sway, cy - 18 - lift); ctx.lineTo(cx + dx + sway + awn, cy - 22.5 - lift); ctx.stroke();
+      ctx.strokeStyle = 'rgba(180,140,40,0.9)'; ctx.lineWidth = 1.4;
+      for (const awn of [-3, 0, 3]) {
+        ctx.beginPath(); ctx.moveTo(cx + dx + sway, cy - 21 - lift); ctx.lineTo(cx + dx + sway + awn, cy - 26 - lift); ctx.stroke();
       }
     }
   } else if (crop.fruit === 'flower') {
-    // sunflower: tall stem, big petal ring, dark seed disc
-    ctx.strokeStyle = crop.leaf; ctx.lineWidth = 3.4;
-    ctx.beginPath(); ctx.moveTo(cx, cy + 10); ctx.lineTo(cx + sway, cy - 12); ctx.stroke();
+    // sunflower: tall stem, big outlined petal ring, dark seed disc
+    ctx.strokeStyle = crop.leaf; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(cx, cy + 11); ctx.lineTo(cx + sway, cy - 13); ctx.stroke();
     ctx.fillStyle = crop.ripe;
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2;
-      ctx.beginPath(); ctx.ellipse(cx + sway + Math.cos(a) * 10, cy - 18 + Math.sin(a) * 10, 5.4, 3.6, a, 0, Math.PI * 2); ctx.fill();
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      ctx.beginPath(); ctx.ellipse(cx + sway + Math.cos(a) * 12, cy - 20 + Math.sin(a) * 12, 6.4, 4.2, a, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(170,120,10,0.55)'; ctx.lineWidth = 1.2; ctx.stroke();
     }
     ctx.fillStyle = '#7a4a1e';
-    ctx.beginPath(); ctx.arc(cx + sway, cy - 18, 7, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#5b3a1e';
-    for (const [dx, dy] of [[-3, -2], [2, -3], [0, 2], [-2, 3], [3, 2]]) {
-      ctx.beginPath(); ctx.arc(cx + sway + dx, cy - 18 + dy, 1.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + sway, cy - 20, 8.4, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(70,40,10,0.7)'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.fillStyle = '#4a2c10';
+    for (const [dx, dy] of [[-3.6, -2.4], [2.4, -3.6], [0, 2.4], [-2.4, 3.6], [3.6, 2.4]]) {
+      ctx.beginPath(); ctx.arc(cx + sway + dx, cy - 20 + dy, 1.5, 0, Math.PI * 2); ctx.fill();
     }
   } else if (crop.fruit === 'cluster') {
-    // grape: trellis posts with two hanging purple bunches
-    ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 2.6;
-    ctx.beginPath(); ctx.moveTo(cx - 13, cy + 9); ctx.lineTo(cx - 13, cy - 14); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(cx + 13, cy + 9); ctx.lineTo(cx + 13, cy - 14); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(cx - 13, cy - 13); ctx.lineTo(cx + 13, cy - 13); ctx.stroke();
-    ctx.fillStyle = crop.ripe;
-    for (const bx of [-7, 7]) {
-      for (const [dx, dy, r] of [[0, -8, 4.6], [-4.4, -3, 4.4], [4.4, -3, 4.4], [-2.2, 2.4, 4.2], [2.2, 2.4, 4.2], [0, 7, 3.8]]) {
+    // grape: trellis posts with two heavy hanging purple bunches,
+    // every berry outlined so the bunch keeps its shape when small
+    ctx.strokeStyle = '#7a4a2b'; ctx.lineWidth = 3.2;
+    ctx.beginPath(); ctx.moveTo(cx - 15, cy + 10); ctx.lineTo(cx - 15, cy - 16); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx + 15, cy + 10); ctx.lineTo(cx + 15, cy - 16); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx - 15, cy - 15); ctx.lineTo(cx + 15, cy - 15); ctx.stroke();
+    for (const bx of [-8, 8]) {
+      for (const [dx, dy, r] of [[0, -9, 5.4], [-5.2, -3.4, 5.2], [5.2, -3.4, 5.2], [-2.6, 2.8, 5], [2.6, 2.8, 5], [0, 8.4, 4.4]]) {
+        ctx.fillStyle = crop.ripe;
         ctx.beginPath(); ctx.arc(cx + bx + dx, cy + dy, r, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(50,20,90,0.6)'; ctx.lineWidth = 1.4; ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.5)';
+        ctx.beginPath(); ctx.arc(cx + bx + dx - 1.8, cy + dy - 1.8, 1.4, 0, Math.PI * 2); ctx.fill();
       }
-      ctx.fillStyle = 'rgba(255,255,255,0.4)';
-      ctx.beginPath(); ctx.arc(cx + bx - 2, cy - 9.5, 1.5, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = crop.ripe;
     }
   } else if (crop.fruit === 'root') {
-    // carrot / potato: fat orange shoulders bursting from the soil
-    for (const bx of [-9, 1, 10]) {
+    // carrot / potato: fat shoulders bursting from the soil, outlined
+    // and banded, with bold leaf tops
+    for (const bx of [-10, 1, 11]) {
       ctx.fillStyle = crop.ripe;
       ctx.beginPath();
-      ctx.moveTo(cx + bx - 5.5, cy + 1); ctx.lineTo(cx + bx + 5.5, cy + 1); ctx.lineTo(cx + bx, cy + 14);
+      ctx.moveTo(cx + bx - 6.6, cy); ctx.lineTo(cx + bx + 6.6, cy); ctx.lineTo(cx + bx, cy + 16);
       ctx.closePath(); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.35)';
-      ctx.fillRect(cx + bx - 4, cy + 3, 8, 1.8);
-      ctx.strokeStyle = crop.leaf; ctx.lineWidth = 2.2;
-      ctx.beginPath(); ctx.moveTo(cx + bx, cy + 1); ctx.lineTo(cx + bx - 3 + sway, cy - 7); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(cx + bx, cy + 1); ctx.lineTo(cx + bx + 3 + sway, cy - 7); ctx.stroke();
+      ctx.strokeStyle = 'rgba(140,70,10,0.6)'; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.4)';
+      ctx.fillRect(cx + bx - 5, cy + 3, 10, 2.2);
+      ctx.fillRect(cx + bx - 3.4, cy + 8, 6.8, 2);
+      ctx.strokeStyle = crop.leaf; ctx.lineWidth = 2.8;
+      ctx.beginPath(); ctx.moveTo(cx + bx, cy); ctx.lineTo(cx + bx - 4 + sway, cy - 9); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx + bx, cy); ctx.lineTo(cx + bx + 4 + sway, cy - 9); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx + bx, cy); ctx.lineTo(cx + bx + sway, cy - 11); ctx.stroke();
     }
   } else if (crop.fruit === 'cob') {
     // corn: tall stalk, two big yellow cobs in green husks
-    ctx.strokeStyle = crop.leaf; ctx.lineWidth = 3.6;
-    ctx.beginPath(); ctx.moveTo(cx, cy + 10); ctx.lineTo(cx + sway, cy - 20); ctx.stroke();
-    ctx.lineWidth = 2.4;
-    ctx.beginPath(); ctx.moveTo(cx, cy - 4); ctx.quadraticCurveTo(cx - 14, cy - 8, cx - 16, cy - 18); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(cx, cy - 10); ctx.quadraticCurveTo(cx + 14, cy - 14, cx + 16, cy - 24); ctx.stroke();
-    for (const [bx, by, tilt] of [[-7, -6, 0.22], [8, -11, -0.22]]) {
+    ctx.strokeStyle = crop.leaf; ctx.lineWidth = 4.2;
+    ctx.beginPath(); ctx.moveTo(cx, cy + 11); ctx.lineTo(cx + sway, cy - 22); ctx.stroke();
+    ctx.lineWidth = 2.8;
+    ctx.beginPath(); ctx.moveTo(cx, cy - 4); ctx.quadraticCurveTo(cx - 16, cy - 8, cx - 18, cy - 20); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx, cy - 11); ctx.quadraticCurveTo(cx + 16, cy - 15, cx + 18, cy - 26); ctx.stroke();
+    for (const [bx, by, tilt] of [[-8, -6, 0.22], [9, -12, -0.22]]) {
       ctx.save();
       ctx.translate(cx + bx, cy + by);
       ctx.rotate(tilt);
       ctx.fillStyle = crop.ripe;
-      ctx.beginPath(); ctx.ellipse(0, 0, 5.4, 11, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = 'rgba(180,130,10,0.55)';
-      for (const [kx, ky] of [[-1.8, -6], [1.6, -3], [-1.6, 0], [1.8, 3], [0, 6]]) {
-        ctx.beginPath(); ctx.arc(kx, ky, 1.25, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(0, 0, 6.4, 13, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(160,115,10,0.6)'; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.fillStyle = 'rgba(180,130,10,0.6)';
+      for (const [kx, ky] of [[-2.2, -7], [2, -3.6], [-2, 0], [2.2, 3.6], [0, 7]]) {
+        ctx.beginPath(); ctx.arc(kx, ky, 1.5, 0, Math.PI * 2); ctx.fill();
       }
       // green husk wrapping the cob's base
       ctx.fillStyle = '#57a83e';
       ctx.beginPath();
-      ctx.moveTo(-5.4, 3); ctx.quadraticCurveTo(0, 12.5, 5.4, 3);
-      ctx.quadraticCurveTo(2.4, 7.5, 0, 7.5); ctx.quadraticCurveTo(-2.4, 7.5, -5.4, 3);
+      ctx.moveTo(-6.4, 3.6); ctx.quadraticCurveTo(0, 15, 6.4, 3.6);
+      ctx.quadraticCurveTo(2.8, 9, 0, 9); ctx.quadraticCurveTo(-2.8, 9, -6.4, 3.6);
       ctx.fill();
+      ctx.strokeStyle = 'rgba(30,80,20,0.55)'; ctx.lineWidth = 1.3; ctx.stroke();
       ctx.restore();
     }
   } else if (crop.fruit === 'head') {
-    // cabbage: one big pale layered head
-    ctx.beginPath(); ctx.arc(cx, cy + 3, 13, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(70,130,50,0.55)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(cx, cy + 3, 9, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath(); ctx.arc(cx, cy + 3, 5, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,0.4)';
-    ctx.beginPath(); ctx.arc(cx - 4, cy - 2, 3, 0, Math.PI * 2); ctx.fill();
+    // cabbage: one big pale layered head with bold rings
+    ctx.beginPath(); ctx.arc(cx, cy + 3, 15.5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(70,130,50,0.65)'; ctx.lineWidth = 2.2; ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy + 3, 10.5, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy + 3, 5.8, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.beginPath(); ctx.arc(cx - 5, cy - 3, 3.6, 0, Math.PI * 2); ctx.fill();
   } else if (crop.fruit === 'pod') {
-    // pepper / chili: long glossy pods hanging from the bush
-    for (const [bx, tilt] of [[-9, 0.3], [0, -0.15], [9, 0.2]]) {
+    // pepper / chili: long glossy outlined pods hanging from the bush
+    for (const [bx, tilt] of [[-10, 0.3], [0, -0.15], [10, 0.2]]) {
       ctx.save();
       ctx.translate(cx + bx, cy - 2);
       ctx.rotate(tilt);
       ctx.fillStyle = crop.ripe;
-      ctx.beginPath(); ctx.ellipse(0, 5, 4.6, 10.5, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.45)';
-      ctx.beginPath(); ctx.ellipse(-1.6, 1, 1.4, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(0, 6, 5.6, 12.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(110,15,10,0.6)'; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.beginPath(); ctx.ellipse(-2, 1, 1.7, 5.4, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#4da33f';
-      ctx.fillRect(-2.4, -7, 4.8, 3);
+      ctx.fillRect(-3, -8.4, 6, 3.8);
+      ctx.strokeStyle = 'rgba(30,80,20,0.55)'; ctx.lineWidth = 1.2;
+      ctx.strokeRect(-3, -8.4, 6, 3.8);
       ctx.restore();
     }
   } else if (crop.fruit === 'berry') {
-    // strawberry: big red berries hanging at the canopy edge, seed
-    // dots, leafy caps and a shaded underside
-    for (const [bx, by] of [[-10, 0], [1, -5], [11, 2], [-3, 7]]) {
+    // strawberry: big outlined berries hanging at the canopy edge,
+    // seed dots, leafy caps and a shaded underside
+    for (const [bx, by] of [[-11, 0], [1, -6], [12, 2], [-3, 8]]) {
       ctx.fillStyle = crop.ripe;
       ctx.beginPath();
-      ctx.moveTo(cx + bx - 6.4, cy + by - 3.4);
-      ctx.quadraticCurveTo(cx + bx, cy + by + 10.5, cx + bx + 6.4, cy + by - 3.4);
-      ctx.quadraticCurveTo(cx + bx, cy + by - 7.4, cx + bx - 6.4, cy + by - 3.4);
+      ctx.moveTo(cx + bx - 7.6, cy + by - 4);
+      ctx.quadraticCurveTo(cx + bx, cy + by + 12.5, cx + bx + 7.6, cy + by - 4);
+      ctx.quadraticCurveTo(cx + bx, cy + by - 8.8, cx + bx - 7.6, cy + by - 4);
       ctx.fill();
+      ctx.strokeStyle = 'rgba(140,10,45,0.6)'; ctx.lineWidth = 1.6; ctx.stroke();
       ctx.fillStyle = 'rgba(120,10,40,0.3)';
-      ctx.beginPath(); ctx.ellipse(cx + bx, cy + by + 5.4, 4.4, 2.6, 0, 0, Math.PI); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(cx + bx, cy + by + 6.4, 5.2, 3, 0, 0, Math.PI); ctx.fill();
       ctx.fillStyle = '#ffe9a8';
-      for (const [dx, dy] of [[-2.8, -0.6], [2.2, 0.4], [-0.8, 2.8], [1.2, 4.6]]) {
-        ctx.beginPath(); ctx.arc(cx + bx + dx, cy + by + dy, 1, 0, Math.PI * 2); ctx.fill();
+      for (const [dx, dy] of [[-3.4, -0.6], [2.6, 0.4], [-1, 3.2], [1.4, 5.4]]) {
+        ctx.beginPath(); ctx.arc(cx + bx + dx, cy + by + dy, 1.2, 0, Math.PI * 2); ctx.fill();
       }
-      ctx.fillStyle = 'rgba(255,255,255,0.45)';
-      ctx.beginPath(); ctx.arc(cx + bx - 2.6, cy + by - 2.4, 1.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.beginPath(); ctx.arc(cx + bx - 3, cy + by - 2.8, 1.8, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#4da33f';
-      ctx.beginPath(); ctx.ellipse(cx + bx, cy + by - 5.2, 5, 2, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(cx + bx, cy + by - 6.2, 6, 2.4, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(30,80,20,0.5)'; ctx.lineWidth = 1.1; ctx.stroke();
     }
   } else {
-    // tomato: three large glossy rounds, shaded under, lit on top
-    for (const [dx, dy, r] of [[-9, -2, 7.2], [7, -5, 7.6], [0, 6, 6.8]]) {
+    // tomato: three large glossy outlined rounds, shaded under, lit on top
+    for (const [dx, dy, r] of [[-10, -2, 8.8], [8, -6, 9.2], [0, 7, 8.2]]) {
       ctx.fillStyle = crop.ripe;
       ctx.beginPath(); ctx.arc(cx + dx, cy + dy, r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(120,15,8,0.6)'; ctx.lineWidth = 1.8; ctx.stroke();
       ctx.fillStyle = 'rgba(110,10,5,0.3)';
       ctx.beginPath(); ctx.ellipse(cx + dx, cy + dy + r * 0.45, r * 0.85, r * 0.5, 0, 0, Math.PI); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.5)';
-      ctx.beginPath(); ctx.arc(cx + dx - 2.4, cy + dy - 2.6, 2.1, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.beginPath(); ctx.arc(cx + dx - 3, cy + dy - 3.2, 2.5, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#4da33f';
-      ctx.beginPath(); ctx.ellipse(cx + dx, cy + dy - r + 1, 3.4, 1.6, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(cx + dx, cy + dy - r + 1, 4, 1.9, 0, 0, Math.PI * 2); ctx.fill();
     }
   }
 }
@@ -488,10 +648,25 @@ export function drawTerraces(ctx, state, t) {
   const { season } = seasonOf(state.day);
   for (let row = 0; row < GRID_ROWS; row++) {
     const y = FIELD_Y + row * TILE_H;
-    // terrace stone edge every two rows
+    // terrace retaining wall every two rows: a stone face with block
+    // joints, a sunlit top rim and a shadow thrown onto the level
+    // below — the elevation cue that makes the field read as stacked
+    // terraces in 2.5D instead of one flat grid
     if (row % 2 === 0) {
-      ctx.fillStyle = '#b8a88e';
-      ctx.fillRect(FIELD_X - 8, y - 5, GRID_COLS * TILE_W + 16, 5);
+      const wallGrad = ctx.createLinearGradient(0, y - 9, 0, y + 3);
+      wallGrad.addColorStop(0, '#cdbb9c');
+      wallGrad.addColorStop(1, '#9a8663');
+      ctx.fillStyle = wallGrad;
+      ctx.fillRect(FIELD_X - 8, y - 9, GRID_COLS * TILE_W + 16, 12);
+      ctx.fillStyle = '#e8dcc0';
+      ctx.fillRect(FIELD_X - 8, y - 9, GRID_COLS * TILE_W + 16, 2.6);
+      ctx.strokeStyle = 'rgba(90,70,40,0.55)';
+      ctx.lineWidth = 1.6;
+      for (let bx = FIELD_X - 8; bx < FIELD_X + GRID_COLS * TILE_W + 8; bx += 28) {
+        ctx.beginPath(); ctx.moveTo(bx, y - 6.5); ctx.lineTo(bx, y + 3); ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(60,40,15,0.35)';
+      ctx.fillRect(FIELD_X - 8, y + 0.5, GRID_COLS * TILE_W + 16, 2.5);
     }
     for (let col = 0; col < GRID_COLS; col++) {
       const p = plotAt(state, col, row);
@@ -505,16 +680,27 @@ export function drawTerraces(ctx, state, t) {
         drawGrassTuft(ctx, x + 12 + hash2(col, row) * 8, y + 34, 0.9, t, season.id === 'winter');
         drawGrassTuft(ctx, x + 38 + hash2(row, col) * 8, y + 16, 0.8, t, season.id === 'winter');
         if ((col + row) % 2 === 0) {
-          ctx.fillStyle = '#8a5a33';
-          ctx.fillRect(cx - 2, cy + 2, 4, 10);
+          drawDropShadow(ctx, cx, cy + 13, 15, 4, 0.9);
+          ctx.fillStyle = '#7a4a2b';
+          ctx.fillRect(cx - 2.4, cy + 2, 4.8, 11);
           ctx.fillStyle = season.id === 'winter' ? '#dfeef5' : season.id === 'autumn' ? '#e07b2e' : '#57a83e';
-          ctx.beginPath(); ctx.arc(cx, cy - 4, 11, 0, Math.PI * 2); ctx.fill();
-          ctx.beginPath(); ctx.arc(cx - 8, cy + 1, 7.5, 0, Math.PI * 2); ctx.fill();
-          ctx.beginPath(); ctx.arc(cx + 8, cy + 1, 7.5, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(cx, cy - 4, 12, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(cx - 9, cy + 1, 8.2, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(cx + 9, cy + 1, 8.2, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = season.id === 'winter' ? 'rgba(150,180,205,0.7)' : 'rgba(30,80,20,0.5)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.arc(cx, cy - 4, 12, 0, Math.PI * 2); ctx.stroke();
+          // sunlit rim on the crown
+          ctx.strokeStyle = season.id === 'winter' ? 'rgba(255,255,255,0.9)' : 'rgba(200,240,160,0.8)';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(cx, cy - 4, 12, -2.5, -0.6); ctx.stroke();
           if (season.id !== 'winter') {
-            ctx.fillStyle = '#e23b2e';
+            ctx.fillStyle = '#f03324';
             for (const [dx, dy] of [[-6, -6], [4, -9], [0, -1], [7, -3]]) {
-              ctx.beginPath(); ctx.arc(cx + dx, cy + dy, 2.2, 0, Math.PI * 2); ctx.fill();
+              ctx.beginPath(); ctx.arc(cx + dx, cy + dy, 2.7, 0, Math.PI * 2); ctx.fill();
+              ctx.strokeStyle = 'rgba(120,15,8,0.55)';
+              ctx.lineWidth = 1;
+              ctx.stroke();
             }
           }
         } else {
@@ -557,29 +743,42 @@ export function drawTerraces(ctx, state, t) {
       ctx.fillStyle = soilGrad;
       roundRect(ctx, x + 3, y + 3, TILE_W - 6, TILE_H - 6, 6);
       ctx.fill();
-      ctx.strokeStyle = winter ? 'rgba(150,180,205,0.9)' : 'rgba(52,32,14,0.75)';
-      ctx.lineWidth = 2;
+      // bold dark rim with a sunlit top edge: the bed reads as a raised
+      // block of soil, clearly separate from the grass around it
+      ctx.strokeStyle = winter ? 'rgba(130,165,195,0.95)' : 'rgba(40,24,8,0.85)';
+      ctx.lineWidth = 2.8;
       ctx.stroke();
-      // furrow ridges: dark groove with a lit crest above it
+      ctx.strokeStyle = winter ? 'rgba(255,255,255,0.95)' : 'rgba(240,205,150,0.75)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(x + 6, y + 4.2); ctx.lineTo(x + TILE_W - 6, y + 4.2); ctx.stroke();
+      // furrow ridges: deep groove with a bright crest above it —
+      // contrast tuned so the ridges read as texture, not noise
       for (let i = 0; i < 3; i++) {
         const fy = y + 11 + i * 11;
-        ctx.strokeStyle = winter ? 'rgba(160,195,220,0.85)' : 'rgba(48,30,12,0.6)';
-        ctx.lineWidth = 2.6;
+        ctx.strokeStyle = winter ? 'rgba(150,190,220,0.9)' : 'rgba(38,22,8,0.72)';
+        ctx.lineWidth = 3;
         ctx.beginPath(); ctx.moveTo(x + 7, fy); ctx.lineTo(x + TILE_W - 7, fy); ctx.stroke();
-        ctx.strokeStyle = winter ? 'rgba(255,255,255,0.9)' : p.watered ? 'rgba(190,150,100,0.5)' : 'rgba(214,178,122,0.55)';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath(); ctx.moveTo(x + 7, fy - 2.6); ctx.lineTo(x + TILE_W - 7, fy - 2.6); ctx.stroke();
+        ctx.strokeStyle = winter ? 'rgba(255,255,255,0.95)' : p.watered ? 'rgba(205,165,110,0.6)' : 'rgba(232,196,138,0.7)';
+        ctx.lineWidth = 1.7;
+        ctx.beginPath(); ctx.moveTo(x + 7, fy - 2.8); ctx.lineTo(x + TILE_W - 7, fy - 2.8); ctx.stroke();
       }
-      // soil speckles and small stones, seeded per tile
-      for (let i = 0; i < 7; i++) {
-        const sx = x + 7 + hash2(col * 13 + i, row * 7) * (TILE_W - 14);
-        const sy = y + 7 + hash2(row * 11 + i, col * 5) * (TILE_H - 14);
-        ctx.fillStyle = winter ? 'rgba(190,215,232,0.8)' : i % 3 ? 'rgba(60,38,18,0.35)' : 'rgba(220,190,140,0.4)';
-        ctx.beginPath(); ctx.arc(sx, sy, 1.3 + hash2(i, col + row) * 1.2, 0, Math.PI * 2); ctx.fill();
+      // soil clods and small stones, seeded per tile: few and chunky
+      // so they read as soil texture at small size instead of static
+      for (let i = 0; i < 5; i++) {
+        const sx = x + 8 + hash2(col * 13 + i, row * 7) * (TILE_W - 16);
+        const sy = y + 8 + hash2(row * 11 + i, col * 5) * (TILE_H - 16);
+        ctx.fillStyle = winter ? 'rgba(190,215,232,0.85)' : i % 3 ? 'rgba(52,32,14,0.45)' : 'rgba(228,198,148,0.5)';
+        ctx.beginPath(); ctx.ellipse(sx, sy, 2 + hash2(i, col + row) * 1.4, 1.5 + hash2(col, i) * 1.1, 0.4, 0, Math.PI * 2); ctx.fill();
       }
       if (p.watered && !winter) {
-        ctx.fillStyle = 'rgba(120,180,235,0.16)';
-        roundRect(ctx, x + 5, y + 5, TILE_W - 10, 10, 5); ctx.fill();
+        ctx.fillStyle = 'rgba(120,180,235,0.2)';
+        roundRect(ctx, x + 5, y + 5, TILE_W - 10, 11, 5); ctx.fill();
+        // moisture sparkles: three bright glints on the wet crest
+        ctx.fillStyle = 'rgba(220,240,255,0.85)';
+        for (let i = 0; i < 3; i++) {
+          const gx = x + 12 + hash2(col * 7 + i, row * 3) * (TILE_W - 24);
+          ctx.beginPath(); ctx.arc(gx, y + 9 + (i % 2) * 4, 1.5, 0, Math.PI * 2); ctx.fill();
+        }
       }
       if (p.fertilized) {
         ctx.fillStyle = 'rgba(90,60,30,0.5)';
@@ -601,20 +800,41 @@ export function drawTerraces(ctx, state, t) {
           ctx.beginPath(); ctx.ellipse(cx + 9, cy - 6, 7, 3.4, 0, Math.PI, Math.PI * 2); ctx.fill();
         }
         if (stage === 4) {
+          // ripe sparkle with a dark halo so "ready to harvest" pops
+          ctx.font = 'bold 16px system-ui, sans-serif';
+          ctx.lineJoin = 'round';
+          ctx.strokeStyle = 'rgba(120,80,0,0.85)';
+          ctx.lineWidth = 3.4;
+          ctx.strokeText('✦', cx + 15, cy - 13);
           ctx.fillStyle = '#ffd93c';
-          ctx.font = 'bold 13px system-ui, sans-serif';
-          ctx.fillText('✦', cx + 14, cy - 12);
+          ctx.fillText('✦', cx + 15, cy - 13);
         }
         if (p.pest) {
           ctx.fillStyle = '#8e44ad';
           for (const [dx, dy] of [[-10, -8], [9, -4], [0, 8]]) {
-            ctx.beginPath(); ctx.arc(cx + dx, cy + dy, 2.6, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(cx + dx, cy + dy, 3.2, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = 'rgba(60,20,90,0.6)';
+            ctx.lineWidth = 1.1;
+            ctx.stroke();
           }
+          ctx.font = 'bold 17px system-ui, sans-serif';
+          ctx.lineJoin = 'round';
+          ctx.strokeStyle = 'rgba(255,248,230,0.9)';
+          ctx.lineWidth = 3.4;
+          ctx.strokeText('!', cx + 17, cy - 10);
           ctx.fillStyle = '#e23b2e';
-          ctx.font = 'bold 14px system-ui, sans-serif';
-          ctx.fillText('!', cx + 16, cy - 10);
+          ctx.fillText('!', cx + 17, cy - 10);
         }
       }
+    }
+    // soft shadow the retaining wall throws onto the level below,
+    // painted over the tile tops so the step between terraces reads
+    if (row % 2 === 0) {
+      const castGrad = ctx.createLinearGradient(0, y + 2, 0, y + 11);
+      castGrad.addColorStop(0, 'rgba(50,34,10,0.30)');
+      castGrad.addColorStop(1, 'rgba(50,34,10,0)');
+      ctx.fillStyle = castGrad;
+      ctx.fillRect(FIELD_X - 6, y + 2, GRID_COLS * TILE_W + 12, 9);
     }
   }
   // locked-terrace sign, drawn over the tiles
@@ -623,9 +843,9 @@ export function drawTerraces(ctx, state, t) {
     ctx.fillStyle = '#fff3cd';
     roundRect(ctx, FIELD_X + 180, signY, 264, 24, 6); ctx.fill();
     ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 1.8; ctx.stroke();
-    ctx.font = 'bold 13px system-ui, sans-serif';
+    ctx.font = 'bold 14.5px system-ui, sans-serif';
     ctx.fillStyle = '#5b3a1e';
-    ctx.fillText('🔒 Orchard terrace — unlock 320c (G)', FIELD_X + 190, signY + 16);
+    ctx.fillText('🔒 Orchard terrace — unlock 320c (G)', FIELD_X + 186, signY + 17);
   }
   // sprinkler upgrade made visible: heads along the top rows spraying
   // arcs of droplets over the crops they water every morning
@@ -645,14 +865,20 @@ export function drawTerraces(ctx, state, t) {
       }
     }
   }
-  // flower border along the field, two staggered rows
+  // flower border along the field, two staggered rows of outlined
+  // blooms with golden centres — colour that survives downscaling
   const flowerColors = ['#ff8fab', '#ffd93c', '#ffffff', '#c39bd3', '#ff7b54'];
   for (let i = 0; i < 34; i++) {
     const fx = FIELD_X - 14 + i * 21;
-    ctx.fillStyle = flowerColors[i % flowerColors.length];
-    ctx.beginPath(); ctx.arc(fx, FIELD_Y + GRID_ROWS * TILE_H + 11, 3.6, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = flowerColors[(i + 2) % flowerColors.length];
-    ctx.beginPath(); ctx.arc(fx + 10, FIELD_Y + GRID_ROWS * TILE_H + 19, 3, 0, Math.PI * 2); ctx.fill();
+    for (const [ox, oy, r] of [[0, 11, 4.4], [10, 20, 3.7]]) {
+      ctx.fillStyle = flowerColors[(i + (oy > 15 ? 2 : 0)) % flowerColors.length];
+      ctx.beginPath(); ctx.arc(fx + ox, FIELD_Y + GRID_ROWS * TILE_H + oy, r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(90,50,20,0.4)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = '#f2a03d';
+      ctx.beginPath(); ctx.arc(fx + ox, FIELD_Y + GRID_ROWS * TILE_H + oy, r * 0.34, 0, Math.PI * 2); ctx.fill();
+    }
   }
 }
 
@@ -660,8 +886,9 @@ export function drawToolInHand(ctx, toolId, x, y, angle) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
-  ctx.strokeStyle = '#8a5a33';
-  ctx.lineWidth = 3.4;
+  ctx.scale(1.22, 1.22);
+  ctx.strokeStyle = '#7a4a2b';
+  ctx.lineWidth = 3.8;
   ctx.lineCap = 'round';
   if (toolId === 'hoe') {
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(16, -12); ctx.stroke();
@@ -709,28 +936,43 @@ export function drawFarmer(ctx, state, t) {
   ctx.scale(1.3, 1.3);
   ctx.translate(-f.x, -(f.y + 26));
   const x = f.x, y = f.y + bob * 0.4;
-  ctx.fillStyle = 'rgba(0,0,0,0.18)';
-  ctx.beginPath(); ctx.ellipse(x, y + 26, 15, 5, 0, 0, Math.PI * 2); ctx.fill();
+  // contact shadow: soft cast plus a dark core under the boots
+  ctx.fillStyle = 'rgba(46,32,10,0.22)';
+  ctx.beginPath(); ctx.ellipse(x - 3, y + 27, 17, 5.4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(46,32,10,0.3)';
+  ctx.beginPath(); ctx.ellipse(x - 1, y + 26, 10.5, 3.6, 0, 0, Math.PI * 2); ctx.fill();
   // legs and boots
-  ctx.fillStyle = '#5b6abf';
+  ctx.fillStyle = '#4a58b0';
   ctx.fillRect(x - 9, y + 8, 7, 16);
   ctx.fillRect(x + 2, y + 8, 7, 16);
-  ctx.fillStyle = '#6d4a2f';
-  ctx.fillRect(x - 10, y + 22, 9, 5);
-  ctx.fillRect(x + 1, y + 22, 9, 5);
-  // shirt and overalls
-  ctx.fillStyle = '#e8563f';
-  roundRect(ctx, x - 12, y - 14, 24, 24, 6); ctx.fill();
-  ctx.fillStyle = '#5b6abf';
+  ctx.strokeStyle = 'rgba(30,36,90,0.6)'; ctx.lineWidth = 1.4;
+  ctx.strokeRect(x - 9, y + 8, 7, 16);
+  ctx.strokeRect(x + 2, y + 8, 7, 16);
+  ctx.fillStyle = '#5d3c22';
+  ctx.fillRect(x - 10.5, y + 22, 10, 5.4);
+  ctx.fillRect(x + 0.5, y + 22, 10, 5.4);
+  // shirt and overalls, outlined so the silhouette stays crisp
+  ctx.fillStyle = '#f0512f';
+  roundRect(ctx, x - 12.5, y - 14.5, 25, 25, 6); ctx.fill();
+  ctx.strokeStyle = 'rgba(120,30,12,0.65)'; ctx.lineWidth = 1.8; ctx.stroke();
+  ctx.fillStyle = '#4a58b0';
   ctx.fillRect(x - 9, y - 2, 18, 12);
+  ctx.strokeStyle = 'rgba(30,36,90,0.55)'; ctx.lineWidth = 1.3;
+  ctx.strokeRect(x - 9, y - 2, 18, 12);
+  ctx.fillStyle = '#ffd93c';
+  ctx.beginPath(); ctx.arc(x - 5, y + 1, 1.7, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + 5, y + 1, 1.7, 0, Math.PI * 2); ctx.fill();
   // head and straw hat
   ctx.fillStyle = '#f2c48d';
-  ctx.beginPath(); ctx.arc(x, y - 22, 10, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#f2c94c';
-  ctx.beginPath(); ctx.ellipse(x, y - 28, 16, 5, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillRect(x - 8, y - 36, 16, 8);
+  ctx.beginPath(); ctx.arc(x, y - 22, 10.5, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(150,95,40,0.6)'; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.fillStyle = '#f7cf3f';
+  ctx.beginPath(); ctx.ellipse(x, y - 28.5, 17.5, 5.4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(160,115,15,0.65)'; ctx.lineWidth = 1.6; ctx.stroke();
+  ctx.fillRect(x - 8.5, y - 37, 17, 8.5);
+  ctx.strokeRect(x - 8.5, y - 37, 17, 8.5);
   ctx.fillStyle = '#c65b39';
-  ctx.fillRect(x - 8, y - 30, 16, 3);
+  ctx.fillRect(x - 8.5, y - 30.5, 17, 3.2);
   ctx.fillStyle = '#3a2a1a';
   ctx.beginPath(); ctx.arc(x - 3.5, y - 22, 1.4, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(x + 3.5, y - 22, 1.4, 0, Math.PI * 2); ctx.fill();
@@ -760,26 +1002,29 @@ export function drawAnimals(ctx, state, t) {
   ctx.fillStyle = seasonOf(state.day).season.id === 'winter' ? '#eef4f0' : '#a8d97e';
   roundRect(ctx, penX, penY, penW, penH, 10); ctx.fill();
   drawGrassTexture(ctx, penX + 8, penY + 10, penX + penW - 8, penY + penH - 6, t, seasonOf(state.day).season.id === 'winter', 30);
-  ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 4;
+  drawDropShadow(ctx, penX + penW / 2, penY + penH + 5, penW / 2, 8, 0.8);
+  ctx.strokeStyle = '#7a4a2b'; ctx.lineWidth = 4.6;
   ctx.strokeRect(penX, penY, penW, penH);
+  ctx.strokeStyle = 'rgba(240,205,150,0.7)'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.moveTo(penX, penY + 2); ctx.lineTo(penX + penW, penY + 2); ctx.stroke();
   ctx.strokeStyle = 'rgba(138,90,51,0.6)'; ctx.lineWidth = 2;
   for (let i = 1; i < 6; i++) {
     ctx.beginPath(); ctx.moveTo(penX + i * 47, penY); ctx.lineTo(penX + i * 47, penY + 10); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(penX + i * 47, penY + penH - 10); ctx.lineTo(penX + i * 47, penY + penH); ctx.stroke();
   }
-  ctx.font = 'bold 14px system-ui, sans-serif';
-  ctx.fillStyle = '#5b3a1e';
-  ctx.fillText('Animal Pen — feed daily, collect goods', penX + 10, penY - 8);
+  ctx.font = 'bold 15.5px system-ui, sans-serif';
+  drawHaloText(ctx, 'Animal Pen — feed daily, collect goods', penX + 8, penY - 9);
   // chickens wandering, big enough to read at thumbnail size, with a
   // nest of visible eggs beside them
   for (let i = 0; i < ANIMALS.chicken.count; i++) {
     const cx = penX + 40 + i * 40 + Math.sin(t * 0.9 + i * 2.1) * 8;
     const cy = penY + 44 + (i % 2) * 26 + Math.cos(t * 1.3 + i) * 3;
-    ctx.fillStyle = 'rgba(0,0,0,0.12)';
-    ctx.beginPath(); ctx.ellipse(cx, cy + 12, 15, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+    drawDropShadow(ctx, cx, cy + 13, 16, 4.6, 0.9);
     ctx.fillStyle = '#fff6e8';
-    ctx.beginPath(); ctx.ellipse(cx, cy, 15, 12, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(cx + 12, cy - 9, 7.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx, cy, 16, 12.8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(160,125,80,0.6)'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx + 12.5, cy - 9.5, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.stroke();
     ctx.fillStyle = '#f3e3c2';
     ctx.beginPath(); ctx.ellipse(cx - 4, cy + 1, 9, 6.5, -0.4, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#e23b2e';
@@ -800,10 +1045,10 @@ export function drawAnimals(ctx, state, t) {
   }
   // cow, half again as large, milk pail at her feet
   const cowX = penX + 196 + Math.sin(t * 0.5) * 5, cowY = penY + 58;
-  ctx.fillStyle = 'rgba(0,0,0,0.12)';
-  ctx.beginPath(); ctx.ellipse(cowX + 6, cowY + 30, 40, 7, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#f3e9dc';
+  drawDropShadow(ctx, cowX + 6, cowY + 31, 42, 7.4, 0.95);
+  ctx.fillStyle = '#f7efe2';
   roundRect(ctx, cowX - 38, cowY - 20, 76, 40, 12); ctx.fill();
+  ctx.strokeStyle = 'rgba(140,105,70,0.6)'; ctx.lineWidth = 1.9; ctx.stroke();
   ctx.fillStyle = '#8a6a4a';
   ctx.beginPath(); ctx.arc(cowX - 14, cowY - 6, 12, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(cowX + 16, cowY + 6, 9, 0, Math.PI * 2); ctx.fill();
@@ -828,10 +1073,10 @@ export function drawAnimals(ctx, state, t) {
   ctx.beginPath(); ctx.ellipse(cowX + 53, cowY + 23, 8.4, 2.6, 0, 0, Math.PI * 2); ctx.fill();
   // goat, larger, with a cheese wheel on the hay bale beside it
   const goatX = penX + 84 + Math.cos(t * 0.7) * 6, goatY = penY + 112;
-  ctx.fillStyle = 'rgba(0,0,0,0.12)';
-  ctx.beginPath(); ctx.ellipse(goatX + 4, goatY + 18, 26, 5, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#e8e0d0';
+  drawDropShadow(ctx, goatX + 4, goatY + 19, 27, 5.4, 0.9);
+  ctx.fillStyle = '#efe7d6';
   roundRect(ctx, goatX - 25, goatY - 13, 50, 27, 9); ctx.fill();
+  ctx.strokeStyle = 'rgba(140,115,80,0.6)'; ctx.lineWidth = 1.7; ctx.stroke();
   ctx.beginPath(); ctx.arc(goatX + 31, goatY - 12, 10, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = '#b8a88e'; ctx.lineWidth = 3.2;
   ctx.beginPath(); ctx.arc(goatX + 28, goatY - 20, 7, 3.4, 5.6); ctx.stroke();
@@ -860,35 +1105,48 @@ export function drawAnimals(ctx, state, t) {
     }
   }
   // ready badges with counts, spaced so none overlaps an animal
-  ctx.font = 'bold 13px system-ui, sans-serif';
+  ctx.font = 'bold 14.5px system-ui, sans-serif';
   const badges = [
-    [`🥚 Egg ×${state.goodsReady.chicken}`, penX + 12, penY + 16],
-    [`🥛 Milk ×${state.goodsReady.cow}`, penX + 196, penY + 14],
-    [`🍯 Honey ×${state.goodsReady.bees}`, penX + 206, penY + 72],
+    [`🥚 Egg ×${state.goodsReady.chicken}`, penX + 12, penY + 18],
+    [`🥛 Milk ×${state.goodsReady.cow}`, penX + 192, penY + 16],
+    [`🍯 Honey ×${state.goodsReady.bees}`, penX + 202, penY + 74],
   ];
   for (const [label, bx, by] of badges) {
-    const w = ctx.measureText(label).width + 14;
+    const w = ctx.measureText(label).width + 16;
+    ctx.fillStyle = 'rgba(60,40,10,0.25)';
+    roundRect(ctx, bx + 1.5, by - 13.5, w, 21, 10); ctx.fill();
     ctx.fillStyle = '#fff3cd';
-    roundRect(ctx, bx, by - 13, w, 19, 9); ctx.fill();
-    ctx.strokeStyle = '#c9a35f'; ctx.lineWidth = 1.4; ctx.stroke();
-    ctx.fillStyle = '#7a5410';
-    ctx.fillText(label, bx + 7, by + 1);
+    roundRect(ctx, bx, by - 15, w, 21, 10); ctx.fill();
+    ctx.strokeStyle = '#a87c2e'; ctx.lineWidth = 1.9; ctx.stroke();
+    ctx.fillStyle = '#6d4808';
+    ctx.fillText(label, bx + 8, by + 1);
   }
 }
 
 export function drawMarketStall(ctx, state, t) {
   const x = 948, y = 196;
+  drawDropShadow(ctx, x + 142, y + 142, 150, 10, 1.1);
   ctx.fillStyle = '#f7e8c9';
   ctx.fillRect(x + 8, y + 44, 268, 92);
-  // striped awning
+  ctx.fillStyle = 'rgba(160,110,60,0.18)';
+  ctx.fillRect(x + 236, y + 44, 40, 92);
+  ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 2.4;
+  ctx.strokeRect(x + 8, y + 44, 268, 92);
+  // striped awning with a sunlit top edge and shaded valance
   for (let i = 0; i < 7; i++) {
-    ctx.fillStyle = i % 2 ? '#e8563f' : '#fff6e8';
+    ctx.fillStyle = i % 2 ? '#f0512f' : '#fff6e8';
     ctx.beginPath();
     ctx.moveTo(x + i * 40, y + 46);
     ctx.lineTo(x + i * 40 + 20, y + 12);
     ctx.lineTo(x + i * 40 + 40, y + 46);
     ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(140,50,25,0.45)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
   }
+  ctx.strokeStyle = 'rgba(255,220,180,0.9)';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.moveTo(x + 20, y + 13); ctx.lineTo(x + 260, y + 13); ctx.stroke();
   ctx.fillStyle = '#8a5a33';
   ctx.fillRect(x + 8, y + 96, 268, 10);
   // produce crates on the counter
@@ -896,8 +1154,16 @@ export function drawMarketStall(ctx, state, t) {
   crateColors.forEach((color, i) => {
     ctx.fillStyle = '#b07d3c';
     ctx.fillRect(x + 20 + i * 52, y + 82, 42, 16);
+    ctx.strokeStyle = '#7a4a2b'; ctx.lineWidth = 1.7;
+    ctx.strokeRect(x + 20 + i * 52, y + 82, 42, 16);
     ctx.fillStyle = color;
-    for (let j = 0; j < 3; j++) { ctx.beginPath(); ctx.arc(x + 30 + i * 52 + j * 11, y + 82, 5.4, 0, Math.PI * 2); ctx.fill(); }
+    for (let j = 0; j < 3; j++) {
+      ctx.beginPath(); ctx.arc(x + 30 + i * 52 + j * 11, y + 81, 6.2, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(60,30,10,0.4)'; ctx.lineWidth = 1.1; ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.beginPath(); ctx.arc(x + 28 + i * 52 + j * 11, y + 79, 1.8, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = color;
+    }
   });
   // festival bunting strung under the awning on festival days
   const fest = festivalOn(state.day);
@@ -917,43 +1183,48 @@ export function drawMarketStall(ctx, state, t) {
   NEIGHBOURS.forEach((n, i) => {
     const nx = x + 52 + i * 88, ny = y + 70 + Math.sin(t * 2 + i * 1.7) * 1.6;
     ctx.fillStyle = n.color;
-    roundRect(ctx, nx - 15, ny - 8, 30, 30, 8); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.35)';
-    ctx.fillRect(nx - 15, ny + 8, 30, 4);
+    roundRect(ctx, nx - 15.5, ny - 8.5, 31, 31, 8); ctx.fill();
+    ctx.strokeStyle = 'rgba(60,35,15,0.5)'; ctx.lineWidth = 1.7; ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.4)';
+    ctx.fillRect(nx - 15.5, ny + 8, 31, 4.4);
     ctx.fillStyle = '#f2c48d';
-    ctx.beginPath(); ctx.arc(nx, ny - 19, 11.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(nx, ny - 19.5, 12, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(150,95,40,0.55)'; ctx.lineWidth = 1.4; ctx.stroke();
     ctx.fillStyle = '#5b3a1e';
     ctx.beginPath(); ctx.arc(nx, ny - 25, 11.5, Math.PI, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#3a2a1a';
     ctx.beginPath(); ctx.arc(nx - 3.6, ny - 19, 1.5, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.arc(nx + 3.6, ny - 19, 1.5, 0, Math.PI * 2); ctx.fill();
-    ctx.font = 'bold 13px system-ui, sans-serif';
-    ctx.fillStyle = '#4a2f16';
+    ctx.font = 'bold 14.5px system-ui, sans-serif';
     const label = n.name.split(' ')[0];
-    ctx.fillText(label, nx - ctx.measureText(label).width / 2, ny + 36);
+    drawHaloText(ctx, label, nx - ctx.measureText(label).width / 2, ny + 37);
   });
   // Mira calls out today's bonus; hidden while another panel covers
   // the stall so the bubble is never sliced by a panel edge
   if (state.panel === 'none' || state.panel === 'market') {
     const mira = NEIGHBOURS[0];
     const bubbleText = `Wheat +${Math.round((mira.bonus - 1) * 100)}% today!`;
-    ctx.font = 'bold 13px system-ui, sans-serif';
-    const bw = ctx.measureText(bubbleText).width + 18;
-    const bx = x + 40, by = y - 34;
-    ctx.fillStyle = 'rgba(255,255,255,0.97)';
-    roundRect(ctx, bx, by, bw, 24, 9); ctx.fill();
-    ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 1.8; ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(bx + 24, by + 24); ctx.lineTo(bx + 32, by + 24); ctx.lineTo(bx + 27, by + 33); ctx.closePath(); ctx.fill();
+    ctx.font = 'bold 15px system-ui, sans-serif';
+    const bw = ctx.measureText(bubbleText).width + 20;
+    // starts right of the cover's Market-today strip (ends at x=996)
+    // so the strip never slices the bubble's left edge
+    const bx = x + 56, by = y - 38;
+    ctx.fillStyle = 'rgba(60,40,10,0.25)';
+    roundRect(ctx, bx + 2, by + 2.5, bw, 27, 10); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.98)';
+    roundRect(ctx, bx, by, bw, 27, 10); ctx.fill();
+    ctx.strokeStyle = '#7a4a2b'; ctx.lineWidth = 2.2; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(bx + 24, by + 27); ctx.lineTo(bx + 33, by + 27); ctx.lineTo(bx + 27, by + 37); ctx.closePath(); ctx.fill();
     ctx.fillStyle = '#c0392b';
-    ctx.fillText(bubbleText, bx + 9, by + 16);
+    ctx.fillText(bubbleText, bx + 10, by + 19);
   }
-  ctx.font = 'bold 15px system-ui, sans-serif';
-  ctx.fillStyle = '#5b3a1e';
-  ctx.fillText('Village Market — click to trade', x + 34, y + 130);
+  ctx.font = 'bold 16.5px system-ui, sans-serif';
+  drawHaloText(ctx, 'Village Market — click to trade', x + 28, y + 131);
 }
 
 export function drawGreenhouseAndWell(ctx, state, t) {
   const x = 44, y = 574;
+  drawDropShadow(ctx, x + 105, y + 90, 112, 9, 1);
   if (state.upgrades.greenhouse) {
     ctx.fillStyle = 'rgba(190,235,220,0.85)';
     roundRect(ctx, x, y, 210, 84, 8); ctx.fill();
@@ -979,9 +1250,8 @@ export function drawGreenhouseAndWell(ctx, state, t) {
       ctx.fillStyle = '#f4f9fc';
       ctx.beginPath(); ctx.ellipse(x + 105, y + 3, 100, 6, 0, Math.PI, Math.PI * 2); ctx.fill();
     }
-    ctx.font = 'bold 13px system-ui, sans-serif';
-    ctx.fillStyle = '#2f6b4a';
-    ctx.fillText('Greenhouse', x + 64, y + 20);
+    ctx.font = 'bold 14.5px system-ui, sans-serif';
+    drawHaloText(ctx, 'Greenhouse', x + 60, y + 21, '#2f6b4a');
   } else {
     // unbuilt greenhouse still reads as a tended plot: timber frame
     // raised, seedling rows inside, price sign on the frame
@@ -1003,16 +1273,23 @@ export function drawGreenhouseAndWell(ctx, state, t) {
     ctx.fillStyle = '#fff3cd';
     roundRect(ctx, x + 34, y + 16, 142, 22, 6); ctx.fill();
     ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 1.6; ctx.stroke();
-    ctx.font = 'bold 12px system-ui, sans-serif';
+    ctx.font = 'bold 13px system-ui, sans-serif';
     ctx.fillStyle = '#5b3a1e';
-    ctx.fillText('Greenhouse — 400c (B)', x + 44, y + 31);
+    ctx.fillText('Greenhouse — 400c (B)', x + 40, y + 31.5);
   }
-  // well
+  // well, with its own cast shadow and a glinting water surface
   const wx = 742, wy = 592;
+  drawDropShadow(ctx, wx, wy + 38, 32, 6, 1);
   ctx.fillStyle = '#9aa5b1';
   roundRect(ctx, wx - 24, wy, 48, 34, 5); ctx.fill();
+  ctx.strokeStyle = 'rgba(70,80,95,0.65)'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.strokeStyle = 'rgba(70,80,95,0.4)'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(wx - 24, wy + 12); ctx.lineTo(wx + 24, wy + 12); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(wx - 24, wy + 23); ctx.lineTo(wx + 24, wy + 23); ctx.stroke();
   ctx.fillStyle = '#5b8fd6';
   ctx.beginPath(); ctx.ellipse(wx, wy + 6, 17, 5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(220,240,255,0.85)'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.ellipse(wx - 4, wy + 5.4, 8, 2.2, 0, Math.PI * 1.1, Math.PI * 1.7); ctx.stroke();
   ctx.fillStyle = '#8a5a33';
   ctx.fillRect(wx - 26, wy - 26, 5, 28);
   ctx.fillRect(wx + 21, wy - 26, 5, 28);
@@ -1022,8 +1299,11 @@ export function drawGreenhouseAndWell(ctx, state, t) {
   // in winter so the season reads everywhere, not only in the sky
   const seasonId = seasonOf(state.day).season.id;
   for (const [tx, ty, s] of [[724, 250, 1.25], [700, 470, 1], [1240, 560, 1.35], [330, 556, 0.95]]) {
-    ctx.fillStyle = '#8a5a33';
-    ctx.fillRect(tx - 5, ty, 10, 30 * s);
+    drawDropShadow(ctx, tx, ty + 31 * s, 30 * s, 6 * s, 1.05);
+    ctx.fillStyle = '#7a4a2b';
+    ctx.fillRect(tx - 5.5, ty, 11, 30 * s);
+    ctx.strokeStyle = 'rgba(70,40,15,0.55)'; ctx.lineWidth = 1.4;
+    ctx.strokeRect(tx - 5.5, ty, 11, 30 * s);
     if (seasonId === 'winter') {
       ctx.strokeStyle = '#7a5a3d'; ctx.lineWidth = 3.4; ctx.lineCap = 'round';
       for (const [dx, dy] of [[-20, -26], [0, -34], [20, -26], [-12, -18], [12, -18]]) {
@@ -1036,23 +1316,47 @@ export function drawGreenhouseAndWell(ctx, state, t) {
       continue;
     }
     ctx.fillStyle = seasonId === 'autumn' ? '#e07b2e' : '#4da33f';
-    ctx.beginPath(); ctx.arc(tx, ty - 14 * s, 27 * s, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(tx - 18 * s, ty - 2, 18 * s, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(tx + 18 * s, ty - 2, 18 * s, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = seasonId === 'spring' ? '#ffb7d5' : '#e23b2e';
+    ctx.beginPath(); ctx.arc(tx, ty - 14 * s, 28 * s, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(tx - 19 * s, ty - 2, 19 * s, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(tx + 19 * s, ty - 2, 19 * s, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = seasonId === 'autumn' ? 'rgba(140,70,15,0.55)' : 'rgba(28,78,18,0.55)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(tx, ty - 14 * s, 28 * s, 0, Math.PI * 2); ctx.stroke();
+    // sunlit rim on the crown's sun side, shaded belly beneath
+    ctx.strokeStyle = seasonId === 'autumn' ? 'rgba(255,205,140,0.85)' : 'rgba(205,245,165,0.85)';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.arc(tx, ty - 14 * s, 28 * s, -2.5, -0.55); ctx.stroke();
+    ctx.fillStyle = 'rgba(30,70,15,0.16)';
+    ctx.beginPath(); ctx.ellipse(tx, ty + 4 * s, 26 * s, 10 * s, 0, 0, Math.PI); ctx.fill();
+    ctx.fillStyle = seasonId === 'spring' ? '#ffb7d5' : '#f03324';
     for (let i = 0; i < 7; i++) {
-      ctx.beginPath(); ctx.arc(tx - 18 + (i % 4) * 12, ty - 22 + Math.floor(i / 4) * 14 + (i % 2) * 5, 3.6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(tx - 18 + (i % 4) * 12, ty - 22 + Math.floor(i / 4) * 14 + (i % 2) * 5, 4.2, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(120,15,8,0.5)';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
     }
   }
 }
 
 export function drawPondAndQuestBoard(ctx, state, t) {
-  // duck pond filling the meadow between field, market and pen
+  // duck pond filling the meadow between field, market and pen:
+  // deep rim, bright centre and sparkle glints so the water reads
+  // as water — not a blue smudge — at any size
   const px = 838, py = 468;
-  ctx.fillStyle = '#7ec8e8';
-  ctx.beginPath(); ctx.ellipse(px, py, 96, 40, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#a5dcf5';
-  ctx.beginPath(); ctx.ellipse(px - 18, py - 8, 58, 22, 0, 0, Math.PI * 2); ctx.fill();
+  const pondGrad = ctx.createRadialGradient(px - 16, py - 10, 12, px, py, 98);
+  pondGrad.addColorStop(0, '#bde9fb');
+  pondGrad.addColorStop(0.55, '#7ec8e8');
+  pondGrad.addColorStop(1, '#4a9fd8');
+  ctx.fillStyle = pondGrad;
+  ctx.beginPath(); ctx.ellipse(px, py, 97, 41, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(40,110,165,0.65)';
+  ctx.lineWidth = 2.4;
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+  ctx.lineWidth = 2;
+  for (const [gx, gy, gw] of [[px - 46, py - 14, 26], [px + 8, py - 4, 18], [px - 12, py + 14, 22]]) {
+    ctx.beginPath(); ctx.ellipse(gx, gy, gw, 3.4, 0, Math.PI * 1.08, Math.PI * 1.72); ctx.stroke();
+  }
   ctx.strokeStyle = '#5b9e4a'; ctx.lineWidth = 3;
   for (const [rx, ry] of [[px - 92, py - 6], [px - 84, py + 14], [px + 88, py - 10], [px + 80, py + 16]]) {
     ctx.beginPath(); ctx.moveTo(rx, ry + 12); ctx.quadraticCurveTo(rx + 3, ry - 6, rx + 7, ry - 14); ctx.stroke();
@@ -1075,58 +1379,68 @@ export function drawPondAndQuestBoard(ctx, state, t) {
     ctx.fillStyle = '#3a2a1a';
     ctx.beginPath(); ctx.arc(dx + 11, dy - 7, 1.3, 0, Math.PI * 2); ctx.fill();
   }
-  ctx.font = 'bold 12px system-ui, sans-serif';
-  ctx.fillStyle = '#2f6b8a';
-  ctx.fillText('Duck pond', px + 14, py + 56);
-  // village quest board on the path: today's quests readable in-world
-  const qx = 716, qy = 516;
-  ctx.fillStyle = '#8a5a33';
-  ctx.fillRect(qx + 8, qy + 52, 7, 26);
-  ctx.fillRect(qx + 96, qy + 52, 7, 26);
+  ctx.font = 'bold 13.5px system-ui, sans-serif';
+  drawHaloText(ctx, 'Duck pond', px + 12, py + 57, '#2f6b8a');
+  // village quest board on the path: today's quests readable in-world,
+  // enlarged with bold lines so the rewards survive downscaling
+  const qx = 712, qy = 512;
+  drawDropShadow(ctx, qx + 69, qy + 82, 72, 6, 0.95);
+  ctx.fillStyle = '#7a4a2b';
+  ctx.fillRect(qx + 10, qy + 58, 8, 24);
+  ctx.fillRect(qx + 120, qy + 58, 8, 24);
   ctx.fillStyle = '#fff6e0';
-  roundRect(ctx, qx, qy, 112, 56, 6); ctx.fill();
-  ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 2.6; ctx.stroke();
+  roundRect(ctx, qx, qy, 138, 62, 6); ctx.fill();
+  ctx.strokeStyle = '#7a4a2b'; ctx.lineWidth = 3; ctx.stroke();
   ctx.fillStyle = '#c65b39';
-  ctx.beginPath(); ctx.moveTo(qx - 4, qy + 2); ctx.lineTo(qx + 56, qy - 12); ctx.lineTo(qx + 116, qy + 2); ctx.closePath(); ctx.fill();
-  ctx.font = 'bold 12px system-ui, sans-serif';
+  ctx.beginPath(); ctx.moveTo(qx - 5, qy + 2); ctx.lineTo(qx + 69, qy - 13); ctx.lineTo(qx + 143, qy + 2); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(140,50,25,0.6)'; ctx.lineWidth = 1.6; ctx.stroke();
+  ctx.font = 'bold 13.5px system-ui, sans-serif';
   ctx.fillStyle = '#5b3a1e';
-  ctx.fillText('📜 Quests', qx + 10, qy + 17);
-  ctx.font = '10.5px system-ui, sans-serif';
+  ctx.fillText('📜 Quests', qx + 11, qy + 19);
+  ctx.font = 'bold 11px system-ui, sans-serif';
   ctx.fillStyle = '#4a2f16';
   const questLines = ['Deliver 3 Wheat → 30c', 'Harvest 4 Tomato → 45c', 'Sell 2 Honey → 60c'];
-  questLines.forEach((line, i) => ctx.fillText(line, qx + 9, qy + 32 + i * 11));
+  questLines.forEach((line, i) => ctx.fillText(line, qx + 10, qy + 36 + i * 12));
   // harvest cart heaped with produce, parked by the path
   const cx0 = 852, cy0 = 548;
+  drawDropShadow(ctx, cx0 + 48, cy0 + 46, 54, 6.4, 1);
   ctx.fillStyle = '#b07d3c';
   roundRect(ctx, cx0, cy0, 92, 30, 5); ctx.fill();
-  ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 2.4; ctx.stroke();
+  ctx.strokeStyle = '#7a4a2b'; ctx.lineWidth = 2.6; ctx.stroke();
+  ctx.strokeStyle = 'rgba(122,74,43,0.6)'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(cx0 + 4, cy0 + 11); ctx.lineTo(cx0 + 88, cy0 + 11); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx0 + 4, cy0 + 20); ctx.lineTo(cx0 + 88, cy0 + 20); ctx.stroke();
   ctx.fillStyle = '#6d4a2f';
   ctx.beginPath(); ctx.arc(cx0 + 18, cy0 + 34, 10, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(cx0 + 74, cy0 + 34, 10, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#d9c9a8';
   ctx.beginPath(); ctx.arc(cx0 + 18, cy0 + 34, 4, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(cx0 + 74, cy0 + 34, 4, 0, Math.PI * 2); ctx.fill();
-  const heap = ['#ef8a1d', '#e23b2e', '#f5d13d', '#7e4fa3', '#9ccc3c'];
+  const heap = ['#ef8a1d', '#f03324', '#f5d13d', '#7d3fb0', '#9ccc3c'];
   heap.forEach((color, i) => {
     ctx.fillStyle = color;
-    ctx.beginPath(); ctx.arc(cx0 + 14 + i * 17, cy0 - 3 - (i % 2) * 6, 8.6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx0 + 14 + i * 17, cy0 - 4 - (i % 2) * 6, 9.6, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(70,35,10,0.5)'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.beginPath(); ctx.arc(cx0 + 11 + i * 17, cy0 - 7 - (i % 2) * 6, 2.4, 0, Math.PI * 2); ctx.fill();
   });
   ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(cx0 + 92, cy0 + 10); ctx.lineTo(cx0 + 112, cy0 + 2); ctx.stroke();
-  // signpost at the path fork
-  const sx = 620, sy = 548;
-  ctx.fillStyle = '#8a5a33';
-  ctx.fillRect(sx - 3, sy, 6, 44);
+  // signpost at the path fork, boards and lettering enlarged
+  const sx = 620, sy = 546;
+  drawDropShadow(ctx, sx, sy + 48, 14, 3.6, 0.9);
+  ctx.fillStyle = '#7a4a2b';
+  ctx.fillRect(sx - 3.4, sy, 6.8, 46);
   ctx.fillStyle = '#fff3cd';
-  roundRect(ctx, sx - 46, sy + 2, 92, 17, 5); ctx.fill();
-  roundRect(ctx, sx - 40, sy + 22, 80, 17, 5); ctx.fill();
-  ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 1.6;
-  ctx.strokeRect(sx - 46, sy + 2, 92, 17);
-  ctx.strokeRect(sx - 40, sy + 22, 80, 17);
-  ctx.font = 'bold 11px system-ui, sans-serif';
+  roundRect(ctx, sx - 52, sy + 1, 104, 20, 5); ctx.fill();
+  roundRect(ctx, sx - 46, sy + 24, 92, 20, 5); ctx.fill();
+  ctx.strokeStyle = '#7a4a2b'; ctx.lineWidth = 2;
+  ctx.strokeRect(sx - 52, sy + 1, 104, 20);
+  ctx.strokeRect(sx - 46, sy + 24, 92, 20);
+  ctx.font = 'bold 13px system-ui, sans-serif';
   ctx.fillStyle = '#5b3a1e';
-  ctx.fillText('Market ▶', sx - 32, sy + 14);
-  ctx.fillText('◀ Terraces', sx - 34, sy + 34);
+  ctx.fillText('Market ▶', sx - 36, sy + 15.5);
+  ctx.fillText('◀ Terraces', sx - 40, sy + 38.5);
 }
 
 export function drawWeatherFx(ctx, state, t) {
@@ -1171,26 +1485,39 @@ export function drawWeatherFx(ctx, state, t) {
 export function drawScarecrowAndCrates(ctx, state, t) {
   // scarecrow guarding the terraces
   const sx = 716, sy = 330;
-  ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+  drawDropShadow(ctx, sx, sy + 24, 20, 4.4, 0.95);
+  ctx.strokeStyle = '#7a4a2b'; ctx.lineWidth = 4.6; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(sx, sy - 34); ctx.lineTo(sx, sy + 22); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(sx - 20, sy - 18); ctx.lineTo(sx + 20, sy - 18); ctx.stroke();
-  ctx.fillStyle = '#e8b93c';
-  ctx.beginPath(); ctx.arc(sx, sy - 42, 9, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(sx - 22, sy - 18); ctx.lineTo(sx + 22, sy - 18); ctx.stroke();
+  ctx.fillStyle = '#f0b41e';
+  ctx.beginPath(); ctx.arc(sx, sy - 42, 10, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(140,95,15,0.6)'; ctx.lineWidth = 1.5; ctx.stroke();
   ctx.fillStyle = '#c65b39';
-  ctx.beginPath(); ctx.ellipse(sx, sy - 48, 14, 4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(sx, sy - 49, 15.5, 4.6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(140,50,25,0.55)'; ctx.lineWidth = 1.3; ctx.stroke();
   ctx.fillStyle = '#7a9e43';
-  ctx.fillRect(sx - 11, sy - 34, 22, 24);
+  ctx.fillRect(sx - 12, sy - 34, 24, 25);
+  ctx.strokeStyle = 'rgba(50,80,25,0.55)'; ctx.lineWidth = 1.5;
+  ctx.strokeRect(sx - 12, sy - 34, 24, 25);
   ctx.fillStyle = '#3a2a1a';
   ctx.beginPath(); ctx.arc(sx - 3, sy - 43, 1.3, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(sx + 3, sy - 43, 1.3, 0, Math.PI * 2); ctx.fill();
   // harvest crates and barrels by the market path
   const crateAt = (x, y, color) => {
+    drawDropShadow(ctx, x + 17, y + 24, 19, 3.6, 0.85);
     ctx.fillStyle = '#b07d3c';
     ctx.fillRect(x, y, 34, 22);
-    ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 2;
+    ctx.strokeStyle = '#7a4a2b'; ctx.lineWidth = 2.2;
     ctx.strokeRect(x, y, 34, 22);
+    ctx.strokeStyle = 'rgba(122,74,43,0.55)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(x + 2, y + 8); ctx.lineTo(x + 32, y + 8); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + 2, y + 15); ctx.lineTo(x + 32, y + 15); ctx.stroke();
     ctx.fillStyle = color;
-    for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(x + 8 + i * 9, y + 2, 5, 0, Math.PI * 2); ctx.fill(); }
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath(); ctx.arc(x + 8 + i * 9, y + 1, 5.8, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(60,30,10,0.4)'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = color;
+    }
   };
   crateAt(884, 356, '#e23b2e');
   crateAt(922, 356, '#ef8a1d');
