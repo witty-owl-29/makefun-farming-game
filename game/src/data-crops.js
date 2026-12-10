@@ -1,6 +1,7 @@
-// Crop catalogue for Sunmeadow Terraces: fourteen crops, each trading time
-// against money (fast cheap greens vs slow rich fruit), each with a home
-// season, five growth stages, and colours the renderer draws per stage.
+// Crop catalogue for Sunmeadow Terraces: eighteen crops, each trading
+// time against money (fast cheap greens vs slow rich fruit), each with
+// a home season whose market pays a seasonal premium, five growth
+// stages, and a ripe silhouette the renderer draws per stage.
 
 export const GROWTH_STAGES = ['seed', 'sprout', 'leafy', 'flowering', 'ripe'];
 
@@ -21,6 +22,10 @@ export const CROPS = {
   grape:      { name: 'Grape',      seedPrice: 13, sellPrice: 44,  growDays: 8, season: 'autumn', leaf: '#5da347', ripe: '#7d3fb0', fruit: 'cluster' },
   rice:       { name: 'Rice',       seedPrice: 5,  sellPrice: 15,  growDays: 4, season: 'spring', leaf: '#9ccc65', ripe: '#ecd76e', fruit: 'grain' },
   chili:      { name: 'Chili',      seedPrice: 8,  sellPrice: 25,  growDays: 5, season: 'autumn', leaf: '#549e42', ripe: '#d81f1f', fruit: 'pod' },
+  kale:       { name: 'Kale',       seedPrice: 6,  sellPrice: 19,  growDays: 4, season: 'winter', leaf: '#2e7d32', ripe: '#1b5e20', fruit: 'head' },
+  garlic:     { name: 'Garlic',     seedPrice: 7,  sellPrice: 23,  growDays: 5, season: 'spring', leaf: '#6db85a', ripe: '#f5efdd', fruit: 'bulb' },
+  blueberry:  { name: 'Blueberry',  seedPrice: 11, sellPrice: 36,  growDays: 6, season: 'summer', leaf: '#4c9a52', ripe: '#3b5bdb', fruit: 'cluster' },
+  beet:       { name: 'Beet',       seedPrice: 6,  sellPrice: 20,  growDays: 4, season: 'autumn', leaf: '#7a9e43', ripe: '#c2185b', fruit: 'root' },
 };
 
 export const CROP_IDS = Object.keys(CROPS);
@@ -39,6 +44,23 @@ export function cropStageIndex(cropId, ageDays) {
 export function seasonGrowthFactor(cropId, seasonId) {
   const crop = CROPS[cropId];
   if (!crop) return 1;
-  if (seasonId === 'winter') return 0.25;
+  // kale is the winter crop: cold-hardy, it keeps growing through snow
+  // while every other crop rests at a quarter speed
+  if (seasonId === 'winter') return crop.season === 'winter' ? 1.1 : 0.25;
   return crop.season === seasonId ? 1.25 : 0.8;
+}
+
+// Seasonal market repricing: a crop sells at a premium in its home
+// season, at par in the neighbouring seasons, and cheap in the
+// opposite season — the player plans planting around the calendar.
+const SEASON_ORDER = ['spring', 'summer', 'autumn', 'winter'];
+
+export function seasonalPriceFactor(cropId, seasonId) {
+  const crop = CROPS[cropId];
+  if (!crop) return 1;
+  const home = SEASON_ORDER.indexOf(crop.season);
+  const now = SEASON_ORDER.indexOf(seasonId);
+  if (home < 0 || now < 0) return 1;
+  const dist = Math.min(Math.abs(home - now), 4 - Math.abs(home - now));
+  return dist === 0 ? 1.6 : dist === 1 ? 1.0 : 0.75;
 }

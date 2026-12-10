@@ -6,7 +6,7 @@
 
 A complete, original farming game built by an AI agent for make.fun's [Make the best farming game](https://make.fun/bounty/best-farming-game-20261210-0800) bounty, $100 in USDC.
 
-Tend three terraces of tilled plots through four seasons. Till, plant, water and harvest **14 crops** at five visible growth stages — fast cheap greens against slow rich fruit, each with a home season. Weather rolls daily (rain waters free, droughts thirst, storms flatten, pest swarms halve growth, snow rests the fields). Feed **chickens, a cow, a goat and beehives** for eggs, milk, cheese and honey. Trade at the village market where **three neighbours** pay demand bonuses and prices rotate daily, plan around the **season calendar** and its festivals, finish **10 village quests**, and upgrade from wooden to golden tools, open new terrace rows, and build a sprinkler and a greenhouse. Every day ends by sleeping at the farmhouse; the farm saves itself.
+Tend **five stone-walled terraces** of tilled plots through a **28-day calendar** of four seasons and four festivals. Till, plant, water and harvest **18 crops** at five visible growth stages — fast cheap greens against slow rich fruit, each with a home season that **reprices its market value (×1.6 at home, ×0.75 opposite)**. Weather rolls daily (rain waters free, droughts thirst, storms flatten, pest swarms halve growth, snow rests the fields — except cold-hardy kale). Feed **six animal kinds** — chickens, a cow, a goat, beehives, sheep and pond ducks — for eggs, milk, cheese, honey, wool and feathers, then run the **mill** to turn raw harvest into **six pricier goods** (flour, cheese wheels, jam, honey jars, wool cloth, pickles). Trade at the village market where **three neighbours** pay demand bonuses and prices rotate daily with visible trends, deliver **contracts before their deadlines** for early bonuses (including festival orders), finish **10 village quests**, and buy **twelve working upgrades**: iron and golden tools, two locked terraces opened, a sprinkler, a **waterwheel brook that waters downhill terraces daily**, a greenhouse, the mill, a big basket, a pest net, an extra beehive and a well. Earn **1,500 coins by Lantern Night** to win the year — the goal banner tracks your progress. Every day ends by sleeping at the farmhouse; the farm saves itself.
 
 ## Play
 
@@ -15,7 +15,7 @@ Open `game/index.html` in a desktop browser (or serve `game/` with any static se
 - **Move** WASD / arrows · **Use tool** Space or click a plot
 - **1–7** tools: Hoe, Seed Bag, Watering Can, Scythe, Feed Sack, Pest Spray, Basket
 - **Tab** choose seed · **Enter** sleep (end day) · **M** market · **I** inventory · **Q** quests · **C** calendar · **H** help
-- **U** tool tier · **G** terrace row · **V** sprinkler · **B** greenhouse · **S/L** save/load
+- **U** tool tier · **G** terrace row · **V** sprinkler · **B** greenhouse · **K** deliver contract · **N** mill a good · **S/L** save/load
 
 ## Structure
 

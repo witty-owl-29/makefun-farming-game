@@ -1,23 +1,30 @@
 // Market economy for Sunmeadow Terraces: daily price rotation with
-// trends the player plans around, neighbour demand bonuses, festival
-// multipliers, buying seeds, selling harvest and animal goods, and
-// buying the upgrades that open new land and tools.
+// seasonal repricing (home-season crops pay a premium), trends the
+// player plans around, neighbour demand bonuses, festival
+// multipliers, buying seeds, selling harvest, animal and mill goods,
+// and buying the twelve upgrades that grow the farm.
 
-import { CROPS, CROP_IDS } from './data-crops.js';
-import { ANIMALS, FESTIVALS, NEIGHBOURS, SEASONS, TOOL_TIERS, UPGRADES, festivalOn, seasonOf } from './data-world.js';
+import { CROPS, CROP_IDS, seasonalPriceFactor } from './data-crops.js';
+import { ANIMALS, FESTIVALS, MILL_GOODS, NEIGHBOURS, SEASONS, TOOL_TIERS, UPGRADES, festivalOn, seasonOf } from './data-world.js';
 
 export function rotateMarketPrices(state) {
   const rand = seededRandom(state.seed * 1000 + state.day * 77);
   const festival = festivalOn(state.day);
+  const { season } = seasonOf(state.day);
   const prices = {};
   for (const id of CROP_IDS) {
     const drift = 0.75 + rand() * 0.6;
-    prices[id] = Math.max(1, Math.round(CROPS[id].sellPrice * drift * (festival ? festival.priceBonus : 1)));
+    const seasonal = seasonalPriceFactor(id, season.id);
+    prices[id] = Math.max(1, Math.round(CROPS[id].sellPrice * drift * seasonal * (festival ? festival.priceBonus : 1)));
   }
   for (const animal of Object.values(ANIMALS)) {
     const key = animal.good.toLowerCase();
     const drift = 0.8 + rand() * 0.5;
     prices[key] = Math.max(1, Math.round(animal.goodPrice * drift * (festival ? festival.priceBonus : 1)));
+  }
+  for (const [id, good] of Object.entries(MILL_GOODS)) {
+    const drift = 0.85 + rand() * 0.4;
+    prices[id] = Math.max(1, Math.round(good.price * drift * (festival ? festival.priceBonus : 1)));
   }
   state.prices = prices;
   return prices;
@@ -70,6 +77,7 @@ export function seededRandom(seed) {
 
 export function baseSellPrice(itemId) {
   if (CROPS[itemId]) return CROPS[itemId].sellPrice;
+  if (MILL_GOODS[itemId]) return MILL_GOODS[itemId].price;
   for (const animal of Object.values(ANIMALS)) {
     if (animal.good.toLowerCase() === itemId) return animal.goodPrice;
   }
@@ -97,7 +105,8 @@ export function buySeed(state, cropId, count = 1) {
 export function sellGoods(state, itemId, count = 1) {
   const inHarvest = state.harvest[itemId] || 0;
   const inGoods = state.goods[itemId] || 0;
-  const held = inHarvest + inGoods;
+  const inMilled = state.milled[itemId] || 0;
+  const held = inHarvest + inGoods + inMilled;
   if (held < count) return { ok: false, reason: 'Nothing to sell' };
   const price = sellPriceFor(state, itemId);
   const earned = price * count;
@@ -105,7 +114,10 @@ export function sellGoods(state, itemId, count = 1) {
   const fromHarvest = Math.min(inHarvest, left);
   state.harvest[itemId] -= fromHarvest;
   left -= fromHarvest;
-  if (left > 0) state.goods[itemId] -= left;
+  const fromGoods = Math.min(inGoods, left);
+  state.goods[itemId] -= fromGoods;
+  left -= fromGoods;
+  if (left > 0) state.milled[itemId] -= left;
   state.coins += earned;
   state.stats.sold += count;
   state.stats.earned += earned;
@@ -114,20 +126,24 @@ export function sellGoods(state, itemId, count = 1) {
 }
 
 export function buyToolTier(state) {
-  const next = TOOL_TIERS[state.toolTier + 1];
-  if (!next) return { ok: false, reason: 'Tools already golden' };
-  if (state.coins < next.price) return { ok: false, reason: 'Not enough coins' };
-  state.coins -= next.price;
-  state.toolTier += 1;
-  return { ok: true, tier: next };
+  // tool tiers are upgrades tool2/tool3 on the same board; the smith
+  // shortcut buys whichever tier comes next
+  if (state.toolTier >= 2) return { ok: false, reason: 'Tools already golden' };
+  const r = buyUpgrade(state, state.toolTier === 0 ? 'tool2' : 'tool3');
+  if (!r.ok) return r;
+  return { ok: true, tier: TOOL_TIERS[state.toolTier] };
 }
 
 export function buyUpgrade(state, upgradeId) {
   const up = UPGRADES.find((u) => u.id === upgradeId);
   if (!up) return { ok: false, reason: 'Unknown upgrade' };
   if (state.upgrades[upgradeId]) return { ok: false, reason: 'Already owned' };
+  if (upgradeId === 'tool3' && !state.upgrades.tool2) return { ok: false, reason: 'Buy Iron Tools first' };
+  if (upgradeId === 'land2' && !state.upgrades.land1) return { ok: false, reason: 'Open Terrace Row A first' };
   if (state.coins < up.price) return { ok: false, reason: 'Not enough coins' };
   state.coins -= up.price;
   state.upgrades[upgradeId] = true;
+  if (upgradeId === 'tool2') state.toolTier = Math.max(state.toolTier, 1);
+  if (upgradeId === 'tool3') state.toolTier = 2;
   return { ok: true, upgrade: up };
 }

@@ -1,13 +1,15 @@
-// Input for Sunmeadow Terraces: keyboard movement, tool selection, mouse
-// plot targeting, panel shortcuts and the tool-swing action that drives
-// the simulation (hoe, plant, water, harvest, feed, spray, collect).
+// Input for Sunmeadow Terraces: keyboard movement, tool selection,
+// mouse plot targeting, panel shortcuts, contract delivery, milling
+// and the tool-swing action that drives the simulation (hoe, plant,
+// water, harvest, feed, spray, collect).
 
 import { CROP_IDS } from './data-crops.js';
-import { TOOLS, TOOL_TIERS } from './data-world.js';
-import { advanceDay, collectGoods, completeQuest, feedAnimals, harvestTile, plantCrop, setTargetTile, sprayTile, tillSoil, waterTile } from './farm-sim.js';
+import { MILL_GOOD_IDS, TOOLS, TOOL_TIERS } from './data-world.js';
+import { advanceDay, collectGoods, completeContract, completeQuest, feedAnimals, harvestTile, millGood, plantCrop, setTargetTile, sprayTile, tillSoil, waterTile } from './farm-sim.js';
 import { buySeed, buyToolTier, buyUpgrade, sellGoods } from './economy.js';
 import { loadGame, saveGame } from './state.js';
 import { tileAtPoint, tileCenter } from './render-world.js';
+import { MARKET_PANEL } from './render-hud.js';
 import { playCoinSound, playDayBell, playErrorBuzz, playToolSound } from './audio.js';
 
 export const keysDown = new Set();
@@ -62,7 +64,7 @@ export function useToolAtFarmer(state) {
   state.farmer.tool = tool;
   state.farmer.swing = 0.01;
   if (tool === 'feed' || tool === 'basket') {
-    const order = ['chicken', 'cow', 'goat', 'bees'];
+    const order = ['chicken', 'cow', 'goat', 'bees', 'sheep', 'duck'];
     for (const id of order) {
       const result = tool === 'feed' ? feedAnimals(state, id) : collectGoods(state, id);
       if (result.ok) {
@@ -141,6 +143,22 @@ export function handleKeyDown(state, event) {
     const r = buyUpgrade(state, 'greenhouse');
     state.message = r.ok ? 'Greenhouse built! Winter grows at full speed.' : r.reason;
     if (r.ok) playCoinSound();
+  } else if (lower === 'k') {
+    let delivered = null;
+    for (let i = 0; i < state.contracts.length && !delivered; i++) {
+      const r = completeContract(state, i);
+      if (r.ok) delivered = r;
+    }
+    if (delivered) { playCoinSound(); state.message = `Contract delivered! +${delivered.paid}c${delivered.early ? ' (early bonus!)' : ''}.`; }
+    else { state.panel = state.panel === 'quests' ? 'none' : 'quests'; state.message = 'No contract ready yet — check the deadlines.'; }
+  } else if (lower === 'n') {
+    let milled = null;
+    for (const id of MILL_GOOD_IDS) {
+      const r = millGood(state, id);
+      if (r.ok) { milled = r; break; }
+    }
+    if (milled) { playToolSound('basket'); state.message = `Milled ${milled.good}! Worth more at market.`; }
+    else state.message = state.upgrades.mill ? 'Nothing to mill — need 2 of an ingredient.' : 'Build the Mill first (300c at market).';
   }
 }
 
@@ -175,20 +193,36 @@ export function handleCanvasClick(state, x, y, shiftKey) {
     else state.panel = state.panel === id ? 'none' : id;
     return;
   }
-  // market rows: sell / buy (geometry matches drawMarketPanel)
-  if (state.panel === 'market' && x > 196 && x < 708 && y > 180 && y < 488) {
-    const idx = Math.floor((y - 180) / 22);
-    const cropId = CROP_IDS[idx];
-    if (cropId) {
-      if (shiftKey) {
-        const r = buySeed(state, cropId, 1);
-        state.message = r.ok ? `Bought 1 ${cropId} seed for ${r.cost}c.` : r.reason;
-      } else {
-        const r = sellGoods(state, cropId, 1);
-        state.message = r.ok ? `Sold 1 ${cropId} for ${r.earned}c${r.neighbour ? ` (${r.neighbour} bonus!)` : ''}.` : r.reason;
-        if (r.ok) playCoinSound();
+  // market rows: sell / buy (geometry matches drawMarketPanel via
+  // MARKET_PANEL: two crop columns of nine, mill goods below right)
+  if (state.panel === 'market' && x > MARKET_PANEL.x && x < MARKET_PANEL.x + MARKET_PANEL.w && y > MARKET_PANEL.y && y < MARKET_PANEL.y + MARKET_PANEL.h) {
+    const col = x < MARKET_PANEL.x + 16 + MARKET_PANEL.colW ? 0 : 1;
+    const rowIdx = Math.floor((y - (MARKET_PANEL.rowsY - 17)) / MARKET_PANEL.rowH);
+    if (rowIdx >= 0 && rowIdx < 9) {
+      const cropId = CROP_IDS[col * 9 + rowIdx];
+      if (cropId) {
+        if (shiftKey) {
+          const r = buySeed(state, cropId, 1);
+          state.message = r.ok ? `Bought 1 ${cropId} seed for ${r.cost}c.` : r.reason;
+        } else {
+          const r = sellGoods(state, cropId, 1);
+          state.message = r.ok ? `Sold 1 ${cropId} for ${r.earned}c${r.neighbour ? ` (${r.neighbour} bonus!)` : ''}.` : r.reason;
+          if (r.ok) playCoinSound();
+        }
+        return;
       }
-      return;
+    }
+    // mill goods block: click mills one of that good
+    const millCol = x < MARKET_PANEL.x + 16 + MARKET_PANEL.colW + 156 ? 0 : 1;
+    const millRow = Math.floor((y - (MARKET_PANEL.millY - 14)) / MARKET_PANEL.millRowH);
+    if (x > MARKET_PANEL.x + 16 + MARKET_PANEL.colW && millRow >= 0 && millRow < 3) {
+      const goodId = MILL_GOOD_IDS[millRow * 2 + millCol];
+      if (goodId) {
+        const r = millGood(state, goodId);
+        state.message = r.ok ? `Milled ${r.good} from ${r.used}!` : r.reason;
+        if (r.ok) playToolSound('basket');
+        return;
+      }
     }
   }
   // farmhouse: sleep
@@ -199,6 +233,28 @@ export function handleCanvasClick(state, x, y, shiftKey) {
   if (x > 945 && x < 1245 && y > 385 && y < 545) {
     state.selectedTool = state.selectedTool === 'basket' ? 'basket' : 'feed';
     useToolAtFarmer(state);
+    return;
+  }
+  // mill building: mill the first craftable good
+  if (x > 268 && x < 384 && y > 570 && y < 644) {
+    let milled = null;
+    for (const id of MILL_GOOD_IDS) {
+      const r = millGood(state, id);
+      if (r.ok) { milled = r; break; }
+    }
+    state.message = milled ? `Milled ${milled.good}!` : (state.upgrades.mill ? 'Nothing to mill yet.' : 'The Mill costs 300c — buy it at market.');
+    if (milled) playToolSound('basket');
+    return;
+  }
+  // contract board: deliver the first ready contract
+  if (x > 762 && x < 930 && y > 499 && y < 594) {
+    let delivered = null;
+    for (let i = 0; i < state.contracts.length && !delivered; i++) {
+      const r = completeContract(state, i);
+      if (r.ok) delivered = r;
+    }
+    state.message = delivered ? `Contract delivered! +${delivered.paid}c.` : 'No contract ready — see deadlines (K).';
+    if (delivered) playCoinSound();
     return;
   }
   const tile = tileAtPoint(x, y);

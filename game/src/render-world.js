@@ -1,6 +1,7 @@
-// World rendering for Sunmeadow Terraces: sky, terraced fields, crops at
-// five growth stages, the farmer with swinging tools, animals, market
-// buildings and weather effects — all drawn on one warm canvas scene.
+// World rendering for Sunmeadow Terraces: sky, five stone-walled
+// terraces with a waterwheel brook flowing downhill, eighteen crops
+// at five growth stages, the farmer with swinging tools, six animal
+// kinds, the mill, market buildings and weather — one warm canvas.
 
 import { CROPS, cropStageIndex } from './data-crops.js';
 import { ANIMALS, NEIGHBOURS, festivalOn, seasonOf } from './data-world.js';
@@ -11,7 +12,7 @@ export const VIEW_H = 720;
 export const FIELD_X = 44;
 export const FIELD_Y = 196;
 export const TILE_W = 56;
-export const TILE_H = 42;
+export const TILE_H = 36;
 
 export function tileCenter(col, row) {
   return { x: FIELD_X + col * TILE_W + TILE_W / 2, y: FIELD_Y + row * TILE_H + TILE_H / 2 };
@@ -81,7 +82,7 @@ export function drawLanternGlow(ctx, state, t) {
   const dusk = Math.min(0.17, 0.07 + (state.timeOfDay - 0.6) * 0.4);
   ctx.fillStyle = `rgba(64,54,120,${dusk})`;
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-  const spots = [[112, 168], [1090, 262], [1090, 458], [730, 560]];
+  const spots = [[112, 168], [1090, 262], [1090, 458], [700, 580], [326, 586]];
   for (const [lx, ly] of spots) {
     const flicker = 52 + Math.sin(t * 7 + lx) * 4;
     const glow = ctx.createRadialGradient(lx, ly, 2, lx, ly, flicker);
@@ -627,6 +628,25 @@ export function drawCropStage(ctx, cropId, stage, cx, cy, t) {
       ctx.beginPath(); ctx.ellipse(cx + bx, cy + by - 6.2, 6, 2.4, 0, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = 'rgba(30,80,20,0.5)'; ctx.lineWidth = 1.1; ctx.stroke();
     }
+  } else if (crop.fruit === 'bulb') {
+    // garlic: plump white bulbs with papery segment lines and tall
+    // green scapes — a pale silhouette nothing else in the field has
+    for (const bx of [-10, 1, 11]) {
+      ctx.fillStyle = crop.ripe;
+      ctx.beginPath();
+      ctx.moveTo(cx + bx, cy - 8);
+      ctx.quadraticCurveTo(cx + bx + 8, cy + 2, cx + bx + 5, cy + 12);
+      ctx.quadraticCurveTo(cx + bx, cy + 16, cx + bx - 5, cy + 12);
+      ctx.quadraticCurveTo(cx + bx - 8, cy + 2, cx + bx, cy - 8);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(150,130,90,0.7)'; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.strokeStyle = 'rgba(180,160,115,0.8)'; ctx.lineWidth = 1.3;
+      ctx.beginPath(); ctx.moveTo(cx + bx, cy - 5); ctx.quadraticCurveTo(cx + bx + 2, cy + 4, cx + bx + 1, cy + 12); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx + bx - 4, cy - 1); ctx.quadraticCurveTo(cx + bx - 3, cy + 5, cx + bx - 3, cy + 11); ctx.stroke();
+      ctx.strokeStyle = crop.leaf; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.moveTo(cx + bx, cy - 8); ctx.quadraticCurveTo(cx + bx - 3 + sway, cy - 16, cx + bx - 6 + sway, cy - 20); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx + bx, cy - 8); ctx.quadraticCurveTo(cx + bx + 3 + sway, cy - 16, cx + bx + 6 + sway, cy - 20); ctx.stroke();
+    }
   } else {
     // tomato: three large glossy outlined rounds, shaded under, lit on top
     for (const [dx, dy, r] of [[-10, -2, 8.8], [8, -6, 9.2], [0, 7, 8.2]]) {
@@ -837,15 +857,26 @@ export function drawTerraces(ctx, state, t) {
       ctx.fillRect(FIELD_X - 6, y + 2, GRID_COLS * TILE_W + 12, 9);
     }
   }
+  // terrace numbers carved on each retaining wall, so the five
+  // stacked levels count themselves at a glance
+  ctx.font = 'bold 10.5px system-ui, sans-serif';
+  for (let terrace = 0; terrace < 5; terrace++) {
+    const wallY = FIELD_Y + terrace * 2 * TILE_H - 9;
+    ctx.fillStyle = 'rgba(255,243,205,0.92)';
+    roundRect(ctx, FIELD_X + GRID_COLS * TILE_W - 76, wallY, 74, 12, 3); ctx.fill();
+    ctx.fillStyle = '#5b3a1e';
+    ctx.fillText(`Terrace ${terrace + 1}`, FIELD_X + GRID_COLS * TILE_W - 71, wallY + 9.5);
+  }
   // locked-terrace sign, drawn over the tiles
   if (open < GRID_ROWS) {
     const signY = FIELD_Y + open * TILE_H + 8;
+    const nextRow = open < 8 ? 'Terrace Row A — 150c (G)' : 'Terrace Row B — 320c (G)';
     ctx.fillStyle = '#fff3cd';
-    roundRect(ctx, FIELD_X + 180, signY, 264, 24, 6); ctx.fill();
+    roundRect(ctx, FIELD_X + 170, signY, 284, 24, 6); ctx.fill();
     ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 1.8; ctx.stroke();
     ctx.font = 'bold 14.5px system-ui, sans-serif';
     ctx.fillStyle = '#5b3a1e';
-    ctx.fillText('🔒 Orchard terrace — unlock 320c (G)', FIELD_X + 186, signY + 17);
+    ctx.fillText(`🔒 Locked terrace — ${nextRow}`, FIELD_X + 178, signY + 17);
   }
   // sprinkler upgrade made visible: heads along the top rows spraying
   // arcs of droplets over the crops they water every morning
@@ -1091,9 +1122,29 @@ export function drawAnimals(ctx, state, t) {
   for (const [dx, dy] of [[-4, -3], [3, 2], [-1, 5]]) {
     ctx.beginPath(); ctx.arc(goatX + 52 + dx, goatY + 8 + dy, 2, 0, Math.PI * 2); ctx.fill();
   }
-  // beehives, taller, with a honey dipper jar beside them
-  for (let i = 0; i < 2; i++) {
-    const hx = penX + 212 + i * 48, hy = penY + 110;
+  // sheep: two fluffy wool balls with dark faces, grazing mid-pen
+  for (let i = 0; i < ANIMALS.sheep.count; i++) {
+    const sx2 = penX + 158 + i * 14 + Math.sin(t * 0.6 + i * 2.4) * 4;
+    const sy2 = penY + 102 + i * 26;
+    drawDropShadow(ctx, sx2, sy2 + 15, 20, 4.6, 0.9);
+    ctx.fillStyle = '#f7f3ea';
+    for (const [dx, dy, r] of [[-11, -2, 10], [0, -6, 12], [11, -2, 10], [-5, 3, 9], [6, 3, 9]]) {
+      ctx.beginPath(); ctx.arc(sx2 + dx, sy2 + dy, r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(160,145,120,0.55)'; ctx.lineWidth = 1.4; ctx.stroke();
+    }
+    ctx.fillStyle = '#4a3a2a';
+    ctx.beginPath(); ctx.ellipse(sx2 + 19, sy2 - 2, 6.4, 5.2, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff6e8';
+    ctx.beginPath(); ctx.arc(sx2 + 20.5, sy2 - 3.4, 1.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#4a3a2a';
+    ctx.fillRect(sx2 - 10, sy2 + 8, 4.6, 9);
+    ctx.fillRect(sx2 + 6, sy2 + 8, 4.6, 9);
+  }
+  // beehives, taller, with a honey dipper jar beside them; the extra
+  // beehive upgrade adds a third hive to the row
+  const hiveCount = state.upgrades.beehive2 ? 3 : 2;
+  for (let i = 0; i < hiveCount; i++) {
+    const hx = penX + (hiveCount === 3 ? 196 + i * 38 : 212 + i * 48), hy = penY + 110;
     ctx.fillStyle = '#f7c948';
     roundRect(ctx, hx - 17, hy - 22, 34, 34, 6); ctx.fill();
     ctx.strokeStyle = '#c98d1d'; ctx.lineWidth = 2.4;
@@ -1109,6 +1160,7 @@ export function drawAnimals(ctx, state, t) {
   const badges = [
     [`🥚 Egg ×${state.goodsReady.chicken}`, penX + 12, penY + 18],
     [`🥛 Milk ×${state.goodsReady.cow}`, penX + 192, penY + 16],
+    [`🧶 Wool ×${state.goodsReady.sheep}`, penX + 188, penY + 141],
     [`🍯 Honey ×${state.goodsReady.bees}`, penX + 202, penY + 74],
   ];
   for (const [label, bx, by] of badges) {
@@ -1278,7 +1330,7 @@ export function drawGreenhouseAndWell(ctx, state, t) {
     ctx.fillText('Greenhouse — 400c (B)', x + 40, y + 31.5);
   }
   // well, with its own cast shadow and a glinting water surface
-  const wx = 742, wy = 592;
+  const wx = 700, wy = 596;
   drawDropShadow(ctx, wx, wy + 38, 32, 6, 1);
   ctx.fillStyle = '#9aa5b1';
   roundRect(ctx, wx - 24, wy, 48, 34, 5); ctx.fill();
@@ -1298,7 +1350,7 @@ export function drawGreenhouseAndWell(ctx, state, t) {
   // orchard trees, large and heavy with fruit; bare and snow-capped
   // in winter so the season reads everywhere, not only in the sky
   const seasonId = seasonOf(state.day).season.id;
-  for (const [tx, ty, s] of [[724, 250, 1.25], [700, 470, 1], [1240, 560, 1.35], [330, 556, 0.95]]) {
+  for (const [tx, ty, s] of [[800, 246, 1.25], [806, 398, 0.9], [1252, 604, 1.35], [460, 560, 0.95]]) {
     drawDropShadow(ctx, tx, ty + 31 * s, 30 * s, 6 * s, 1.05);
     ctx.fillStyle = '#7a4a2b';
     ctx.fillRect(tx - 5.5, ty, 11, 30 * s);
@@ -1379,30 +1431,43 @@ export function drawPondAndQuestBoard(ctx, state, t) {
     ctx.fillStyle = '#3a2a1a';
     ctx.beginPath(); ctx.arc(dx + 11, dy - 7, 1.3, 0, Math.PI * 2); ctx.fill();
   }
+  // the pond ducks are a working animal kind: fed daily, they leave
+  // feathers to collect, badged like the pen animals
   ctx.font = 'bold 13.5px system-ui, sans-serif';
+  const featherLabel = `🪶 Feather ×${state.goodsReady.duck}`;
+  const fw = ctx.measureText(featherLabel).width + 16;
+  ctx.fillStyle = '#fff3cd';
+  roundRect(ctx, px - 100, py + 2, fw, 21, 10); ctx.fill();
+  ctx.strokeStyle = '#a87c2e'; ctx.lineWidth = 1.9; ctx.stroke();
+  ctx.fillStyle = '#6d4808';
+  ctx.fillText(featherLabel, px - 92, py + 17);
   drawHaloText(ctx, 'Duck pond', px + 12, py + 57, '#2f6b8a');
-  // village quest board on the path: today's quests readable in-world,
-  // enlarged with bold lines so the rewards survive downscaling
-  const qx = 712, qy = 512;
-  drawDropShadow(ctx, qx + 69, qy + 82, 72, 6, 0.95);
+  // village contract board on the path: today's three delivery
+  // contracts with rewards and days left, readable in-world so the
+  // deadline pressure survives downscaling
+  const qx = 762, qy = 512;
+  drawDropShadow(ctx, qx + 84, qy + 82, 88, 6, 0.95);
   ctx.fillStyle = '#7a4a2b';
   ctx.fillRect(qx + 10, qy + 58, 8, 24);
-  ctx.fillRect(qx + 120, qy + 58, 8, 24);
+  ctx.fillRect(qx + 150, qy + 58, 8, 24);
   ctx.fillStyle = '#fff6e0';
-  roundRect(ctx, qx, qy, 138, 62, 6); ctx.fill();
+  roundRect(ctx, qx, qy, 168, 62, 6); ctx.fill();
   ctx.strokeStyle = '#7a4a2b'; ctx.lineWidth = 3; ctx.stroke();
   ctx.fillStyle = '#c65b39';
-  ctx.beginPath(); ctx.moveTo(qx - 5, qy + 2); ctx.lineTo(qx + 69, qy - 13); ctx.lineTo(qx + 143, qy + 2); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(qx - 5, qy + 2); ctx.lineTo(qx + 84, qy - 13); ctx.lineTo(qx + 173, qy + 2); ctx.closePath(); ctx.fill();
   ctx.strokeStyle = 'rgba(140,50,25,0.6)'; ctx.lineWidth = 1.6; ctx.stroke();
   ctx.font = 'bold 13.5px system-ui, sans-serif';
   ctx.fillStyle = '#5b3a1e';
-  ctx.fillText('📜 Quests', qx + 11, qy + 19);
-  ctx.font = 'bold 11px system-ui, sans-serif';
+  ctx.fillText('📋 Contracts', qx + 11, qy + 19);
+  ctx.font = 'bold 10.5px system-ui, sans-serif';
   ctx.fillStyle = '#4a2f16';
-  const questLines = ['Deliver 3 Wheat → 30c', 'Harvest 4 Tomato → 45c', 'Sell 2 Honey → 60c'];
-  questLines.forEach((line, i) => ctx.fillText(line, qx + 10, qy + 36 + i * 12));
+  state.contracts.slice(0, 3).forEach((contract, i) => {
+    const daysLeft = Math.max(0, contract.deadlineDay - state.day);
+    const short = contract.text.replace('Deliver ', '').replace('Festival Order: ', '🎉 ');
+    ctx.fillText(`${short} → ${contract.reward}c · ${daysLeft}d`, qx + 10, qy + 36 + i * 12);
+  });
   // harvest cart heaped with produce, parked by the path
-  const cx0 = 852, cy0 = 548;
+  const cx0 = 962, cy0 = 556;
   drawDropShadow(ctx, cx0 + 48, cy0 + 46, 54, 6.4, 1);
   ctx.fillStyle = '#b07d3c';
   roundRect(ctx, cx0, cy0, 92, 30, 5); ctx.fill();
@@ -1427,7 +1492,7 @@ export function drawPondAndQuestBoard(ctx, state, t) {
   ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(cx0 + 92, cy0 + 10); ctx.lineTo(cx0 + 112, cy0 + 2); ctx.stroke();
   // signpost at the path fork, boards and lettering enlarged
-  const sx = 620, sy = 546;
+  const sx = 600, sy = 566;
   drawDropShadow(ctx, sx, sy + 48, 14, 3.6, 0.9);
   ctx.fillStyle = '#7a4a2b';
   ctx.fillRect(sx - 3.4, sy, 6.8, 46);
@@ -1484,7 +1549,7 @@ export function drawWeatherFx(ctx, state, t) {
 
 export function drawScarecrowAndCrates(ctx, state, t) {
   // scarecrow guarding the terraces
-  const sx = 716, sy = 330;
+  const sx = 770, sy = 300;
   drawDropShadow(ctx, sx, sy + 24, 20, 4.4, 0.95);
   ctx.strokeStyle = '#7a4a2b'; ctx.lineWidth = 4.6; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(sx, sy - 34); ctx.lineTo(sx, sy + 22); ctx.stroke();
@@ -1529,9 +1594,109 @@ export function drawScarecrowAndCrates(ctx, state, t) {
   ctx.beginPath(); ctx.moveTo(852, 368); ctx.lineTo(876, 368); ctx.stroke();
 }
 
+// The waterwheel brook: a stone-lined channel down the field's east
+// edge with flow dashes running downhill and a paddled wheel turning
+// at the top terrace. Owned, it waters terraces 2-3 every morning;
+// unbuilt, the dry channel and price sign show what coins would buy.
+export function drawWaterwheelBrook(ctx, state, t) {
+  const bx = FIELD_X + GRID_COLS * TILE_W + 8;
+  const top = FIELD_Y - 6;
+  const bottom = FIELD_Y + GRID_ROWS * TILE_H + 4;
+  const owned = state.upgrades.waterwheel;
+  ctx.fillStyle = '#9a8663';
+  ctx.fillRect(bx - 3, top, 30, bottom - top);
+  ctx.fillStyle = owned ? '#5fb2e8' : '#cbb98f';
+  ctx.fillRect(bx, top, 24, bottom - top);
+  if (owned) {
+    ctx.fillStyle = 'rgba(230,248,255,0.9)';
+    for (let i = 0; i < 16; i++) {
+      const fy = top + ((i * 47 + t * 90) % (bottom - top - 10));
+      ctx.beginPath(); ctx.ellipse(bx + 12, fy, 7, 2.6, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    // downhill arrows at each terrace wall the brook feeds
+    ctx.fillStyle = '#2f6b8a';
+    ctx.font = 'bold 15px system-ui, sans-serif';
+    for (let terrace = 1; terrace < 3; terrace++) {
+      ctx.fillText('▼', bx + 5, FIELD_Y + terrace * 2 * TILE_H + 16);
+    }
+  }
+  // the wheel itself, paddles turning with the flow
+  const wx = bx + 12, wy = FIELD_Y + 46;
+  drawDropShadow(ctx, wx, wy + 30, 26, 5, 0.9);
+  ctx.strokeStyle = '#7a4a2b'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(wx, wy, 24, 0, Math.PI * 2); ctx.stroke();
+  ctx.lineWidth = 3.4;
+  for (let i = 0; i < 6; i++) {
+    const a = t * (owned ? 1.6 : 0.15) + (i / 6) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(wx, wy);
+    ctx.lineTo(wx + Math.cos(a) * 24, wy + Math.sin(a) * 24);
+    ctx.stroke();
+    ctx.fillStyle = '#a5713d';
+    ctx.fillRect(wx + Math.cos(a) * 24 - 4, wy + Math.sin(a) * 24 - 3, 8, 6);
+  }
+  ctx.fillStyle = '#5b3a1e';
+  ctx.beginPath(); ctx.arc(wx, wy, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.font = 'bold 13px system-ui, sans-serif';
+  drawHaloText(ctx, owned ? 'Waterwheel Brook' : 'Waterwheel — 260c', bx - 142, FIELD_Y - 14, '#2f6b8a');
+}
+
+// The mill: a stone hut with a turning sail beside the greenhouse.
+// Owned, it mills flour, cheese wheels, jam, honey jars, wool cloth
+// and pickles; unbuilt, its frame and price sign stand ready.
+export function drawMill(ctx, state, t) {
+  const x = 268, y = 570;
+  drawDropShadow(ctx, x + 58, y + 78, 62, 7, 1);
+  if (!state.upgrades.mill) {
+    ctx.fillStyle = '#a8d97e';
+    roundRect(ctx, x, y, 116, 74, 8); ctx.fill();
+    ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 3.2;
+    ctx.strokeRect(x + 6, y + 8, 104, 60);
+    ctx.beginPath(); ctx.moveTo(x + 58, y + 8); ctx.lineTo(x + 58, y + 68); ctx.stroke();
+    ctx.fillStyle = '#fff3cd';
+    roundRect(ctx, x + 12, y + 24, 92, 22, 6); ctx.fill();
+    ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.font = 'bold 13px system-ui, sans-serif';
+    ctx.fillStyle = '#5b3a1e';
+    ctx.fillText('Mill — 300c', x + 26, y + 39.5);
+    return;
+  }
+  ctx.fillStyle = '#e8dcc0';
+  roundRect(ctx, x + 8, y + 22, 100, 52, 6); ctx.fill();
+  ctx.strokeStyle = 'rgba(120,95,60,0.65)'; ctx.lineWidth = 2.2; ctx.stroke();
+  ctx.fillStyle = '#c65b39';
+  ctx.beginPath(); ctx.moveTo(x + 2, y + 24); ctx.lineTo(x + 58, y + 2); ctx.lineTo(x + 114, y + 24); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(140,50,25,0.6)'; ctx.lineWidth = 1.8; ctx.stroke();
+  ctx.fillStyle = '#7a4a2b';
+  ctx.fillRect(x + 48, y + 46, 20, 28);
+  ctx.fillStyle = '#5b8fd6';
+  ctx.fillRect(x + 18, y + 36, 16, 14);
+  ctx.fillRect(x + 84, y + 36, 16, 14);
+  // turning sail cross on the gable
+  const sx = x + 58, sy = y + 16;
+  ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 3.4; ctx.lineCap = 'round';
+  for (let i = 0; i < 4; i++) {
+    const a = t * 0.9 + (i / 4) * Math.PI * 2;
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + Math.cos(a) * 17, sy + Math.sin(a) * 17); ctx.stroke();
+    ctx.fillStyle = '#fff6e0';
+    ctx.beginPath(); ctx.arc(sx + Math.cos(a) * 17, sy + Math.sin(a) * 17, 4.4, 0, Math.PI * 2); ctx.fill();
+  }
+  // sacks of flour and jars by the door: the goods the mill makes
+  ctx.fillStyle = '#f5e6b8';
+  ctx.beginPath(); ctx.ellipse(x + 30, y + 70, 9, 7, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(150,120,60,0.6)'; ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.fillStyle = '#e8a13c';
+  ctx.fillRect(x + 76, y + 62, 10, 12);
+  ctx.fillStyle = '#c2185b';
+  ctx.fillRect(x + 88, y + 62, 10, 12);
+  ctx.font = 'bold 13.5px system-ui, sans-serif';
+  drawHaloText(ctx, 'Mill — 6 goods', x + 22, y + 40, '#5b3a1e');
+}
+
 export function drawWorld(ctx, state, t) {
   drawSkyAndHills(ctx, state, t);
   drawTerraces(ctx, state, t);
+  drawWaterwheelBrook(ctx, state, t);
   drawTargetHighlight(ctx, state, t);
   drawFarmhouse(ctx, state, t);
   drawScarecrowAndCrates(ctx, state, t);
@@ -1539,6 +1704,7 @@ export function drawWorld(ctx, state, t) {
   drawMarketStall(ctx, state, t);
   drawAnimals(ctx, state, t);
   drawGreenhouseAndWell(ctx, state, t);
+  drawMill(ctx, state, t);
   drawFarmer(ctx, state, t);
   drawLanternGlow(ctx, state, t);
   drawWeatherFx(ctx, state, t);

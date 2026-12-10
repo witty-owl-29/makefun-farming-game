@@ -2,12 +2,15 @@
 // seeded showcase farms the screenshots are rendered from (real saves the
 // game itself can load and keep playing).
 
-import { CROP_IDS } from './data-crops.js';
-import { QUESTS } from './data-world.js';
+import { CROP_IDS, CROPS } from './data-crops.js';
+import { CONTRACT_TEMPLATES, MILL_GOOD_IDS, QUESTS, UPGRADES, makeContractFromTemplate } from './data-world.js';
 
+// Five terraces of two plot rows each: three open at the start, the
+// two lower terraces locked until Terrace Row A and B are bought.
 export const GRID_COLS = 12;
-export const GRID_ROWS = 8;
-export const BASE_ROWS = 4;
+export const GRID_ROWS = 10;
+export const BASE_ROWS = 6;
+export const TERRACE_COUNT = 5;
 
 export function makeEmptyPlot() {
   return { tilled: false, crop: null, age: 0, watered: false, pest: false, fertilized: false };
@@ -22,6 +25,10 @@ export function createGameState(seed = 7) {
   const harvest = {};
   for (const id of CROP_IDS) { seeds[id] = 0; harvest[id] = 0; }
   seeds.wheat = 6; seeds.carrot = 4; seeds.tomato = 3; seeds.strawberry = 2;
+  const milled = {};
+  for (const id of MILL_GOOD_IDS) milled[id] = 0;
+  const upgrades = {};
+  for (const up of UPGRADES) upgrades[up.id] = false;
   return {
     seed,
     day: 1,
@@ -31,13 +38,15 @@ export function createGameState(seed = 7) {
     plots,
     seeds,
     harvest,
-    goods: { egg: 0, milk: 0, cheese: 0, honey: 0 },
-    animalsFed: { chicken: false, cow: false, goat: false, bees: false },
-    goodsReady: { chicken: 0, cow: 0, goat: 0, bees: 0 },
+    goods: { egg: 0, milk: 0, cheese: 0, honey: 0, wool: 0, feather: 0 },
+    milled,
+    animalsFed: { chicken: false, cow: false, goat: false, bees: false, sheep: false, duck: false },
+    goodsReady: { chicken: 0, cow: 0, goat: 0, bees: 0, sheep: 0, duck: 0 },
     toolTier: 0,
     selectedTool: 'hoe',
     selectedSeed: 'wheat',
-    upgrades: { land1: false, land2: false, sprinkler: false, greenhouse: false },
+    upgrades,
+    contracts: CONTRACT_TEMPLATES.slice(0, 3).map((tpl) => makeContractFromTemplate(tpl, 1)),
     questsDone: [],
     activeQuests: QUESTS.slice(0, 3).map((q) => q.id),
     prices: {},
@@ -90,55 +99,53 @@ export function clearSave() {
   try { localStorage.removeItem(SAVE_KEY); } catch { /* storage unavailable */ }
 }
 
-// A rich mid-game farm used for screenshots: every crop at a different
-// stage, animals fed, market stocked, quests active. It is a legal state
+// A rich mid-game farm used for screenshots: all five terraces open
+// and dense, eighteen crops at mixed stages, six animal kinds fed,
+// mill goods stocked, contracts on the board. It is a legal state
 // the player can keep playing from.
 export function showcaseState(scene) {
   const s = createGameState(42);
-  s.upgrades.land1 = true;
-  s.upgrades.sprinkler = true;
+  for (const id of ['tool2', 'tool3', 'land1', 'land2', 'sprinkler', 'waterwheel', 'mill', 'basket2', 'pestnet', 'beehive2', 'well']) {
+    s.upgrades[id] = true;
+  }
   s.toolTier = 2;
   s.coins = 486;
   s.energy = 72;
   s.stats = { planted: 148, harvested: 96, sold: 81, earned: 1240 };
-  const plan = [
-    ['wheat', 3.0], ['wheat', 2.2], ['carrot', 3.0], ['carrot', 1.4], ['tomato', 5.0], ['tomato', 3.4],
-    ['pumpkin', 7.0], ['pumpkin', 4.6], ['corn', 5.0], ['corn', 2.6], ['strawberry', 5.0], ['strawberry', 1.9],
-    ['potato', 4.0], ['potato', 2.1], ['sunflower', 6.0], ['sunflower', 3.8], ['cabbage', 4.0], ['cabbage', 0.7],
-    ['pepper', 5.0], ['pepper', 2.9], ['melon', 8.0], ['melon', 5.2], ['grape', 8.0], ['grape', 3.1],
-    ['rice', 4.0], ['rice', 1.2], ['chili', 5.0], ['chili', 0.4], ['wheat', 0.9], ['tomato', 0.3],
-    ['carrot', 0.2], ['sunflower', 1.1], ['pumpkin', 1.6], ['corn', 0.6], ['strawberry', 3.3], ['melon', 2.4],
-    ['grape', 6.1], ['pepper', 4.2], ['rice', 2.8], ['chili', 3.7], ['potato', 3.5], ['cabbage', 2.5],
-    ['wheat', 1.7], ['tomato', 4.4], ['carrot', 2.3], ['sunflower', 4.9], ['pumpkin', 5.8], ['corn', 3.9],
-    ['strawberry', 4.6], ['potato', 1.3], ['cabbage', 3.6], ['pepper', 1.8], ['melon', 6.7], ['grape', 4.9],
-    ['rice', 3.4], ['chili', 2.2], ['wheat', 2.8], ['carrot', 4.0], ['tomato', 1.6], ['sunflower', 2.7],
-    ['pumpkin', 3.3], ['corn', 4.5], ['strawberry', 0.8], ['potato', 2.9], ['cabbage', 1.5], ['pepper', 3.1],
-    ['melon', 4.1], ['grape', 2.6], ['rice', 1.9], ['chili', 4.4], ['wheat', 3.0], ['tomato', 2.7],
-  ];
-  plan.forEach(([crop, age], i) => {
+  // every plot planted: crops cycle so all eighteen appear across the
+  // five terraces, ages cycle through all five growth stages
+  const ageRatios = [1.0, 0.78, 1.0, 0.3, 0.55, 0.92, 1.0, 0.12];
+  for (let i = 0; i < GRID_COLS * GRID_ROWS; i++) {
     const row = Math.floor(i / GRID_COLS);
     const col = i % GRID_COLS;
+    const crop = CROP_IDS[(i * 7 + row * col * 3 + col * col + row * 5) % CROP_IDS.length];
     const p = plotAt(s, col, row);
-    if (!p) return;
+    if (!p) continue;
     p.tilled = true;
     p.crop = crop;
-    p.age = age;
-    p.watered = i % 3 !== 2;
+    p.age = CROPS[crop].growDays * ageRatios[i % ageRatios.length];
+    // terraces 1-3 are watered by sprinkler and waterwheel brook
+    p.watered = row < 6 || i % 3 !== 2;
     p.fertilized = i % 5 === 0;
-  });
-  for (let c = 0; c < GRID_COLS; c++) {
-    const p = plotAt(s, c, 5);
-    if (p && !p.crop) p.tilled = true;
   }
   const pestPlot = plotAt(s, 9, 2);
   if (pestPlot) pestPlot.pest = true;
-  s.seeds = { wheat: 12, carrot: 9, tomato: 7, pumpkin: 4, corn: 8, strawberry: 6, potato: 5, sunflower: 6, cabbage: 7, pepper: 5, melon: 3, grape: 4, rice: 9, chili: 5 };
-  s.harvest = { wheat: 14, carrot: 9, tomato: 11, pumpkin: 3, corn: 8, strawberry: 7, potato: 6, sunflower: 5, cabbage: 4, pepper: 6, melon: 2, grape: 3, rice: 10, chili: 4 };
-  s.goods = { egg: 8, milk: 4, cheese: 3, honey: 5 };
-  s.goodsReady = { chicken: 3, cow: 1, goat: 1, bees: 2 };
-  s.animalsFed = { chicken: true, cow: true, goat: true, bees: true };
+  const seedCounts = [12, 9, 7, 4, 8, 6, 5, 6, 7, 5, 3, 4, 9, 5, 6, 5, 4, 6];
+  const harvestCounts = [14, 9, 11, 3, 8, 7, 6, 5, 4, 6, 2, 3, 10, 4, 5, 4, 6, 5];
+  CROP_IDS.forEach((id, i) => { s.seeds[id] = seedCounts[i]; s.harvest[id] = harvestCounts[i]; });
+  s.goods = { egg: 8, milk: 4, cheese: 3, honey: 5, wool: 6, feather: 5 };
+  s.milled = { flour: 4, cheesewheel: 2, jam: 3, honeyjar: 2, cloth: 2, pickles: 3 };
+  s.goodsReady = { chicken: 3, cow: 1, goat: 1, bees: 2, sheep: 2, duck: 3 };
+  s.animalsFed = { chicken: true, cow: true, goat: true, bees: true, sheep: true, duck: true };
   s.questsDone = ['q1', 'q3'];
   s.activeQuests = ['q2', 'q4', 'q6'];
+  // contracts on the board: one ready to deliver, one mid-progress,
+  // one festival order — deadlines set per scene below
+  s.contracts = [
+    makeContractFromTemplate(CONTRACT_TEMPLATES[1], 10),
+    makeContractFromTemplate(CONTRACT_TEMPLATES[0], 10),
+    makeContractFromTemplate(CONTRACT_TEMPLATES[3], 10),
+  ];
   // each scene is a later moment of the same farm: coins, energy and
   // lifetime stats move logically from shot to shot, and the farmer
   // stands clear of every label and panel in the frame
@@ -147,7 +154,8 @@ export function showcaseState(scene) {
     s.coins = 486; s.energy = 72;
     s.stats = { planted: 148, harvested: 96, sold: 81, earned: 1240 };
     s.selectedTool = 'can'; s.farmer.tool = 'can'; s.farmer.swing = 0.55;
-    s.farmer.x = 430; s.farmer.y = 318; s.farmer.dir = 'down';
+    s.farmer.x = 448; s.farmer.y = 350; s.farmer.dir = 'down';
+    s.contracts[0].deadlineDay = 13; s.contracts[1].deadlineDay = 14; s.contracts[2].deadlineDay = 13;
     // the tile the can is watering: highlighted, wet sheen, droplets land here
     s.target = { col: 6, row: 4 };
     plotAt(s, 6, 4).watered = true;
@@ -158,8 +166,11 @@ export function showcaseState(scene) {
     s.stats = { planted: 176, harvested: 131, sold: 104, earned: 1695 };
     s.selectedTool = 'scythe'; s.farmer.tool = 'scythe'; s.farmer.swing = 0.7;
     // beside the ripe pepper tile the scythe is aimed at (highlighted)
-    s.farmer.x = 352; s.farmer.y = 252; s.farmer.dir = 'right';
+    s.farmer.x = 352; s.farmer.y = 258; s.farmer.dir = 'right';
     s.target = { col: 6, row: 1 };
+    const pepperTile = plotAt(s, 6, 1);
+    pepperTile.crop = 'pepper'; pepperTile.age = CROPS.pepper.growDays; pepperTile.watered = true;
+    s.contracts[0].deadlineDay = 20; s.contracts[1].deadlineDay = 21; s.contracts[2].deadlineDay = 20;
     s.panel = 'inventory';
     s.message = 'Harvest time! Pumpkins and grapes are ripe.';
   } else if (scene === 'market') {
@@ -167,9 +178,10 @@ export function showcaseState(scene) {
     s.coins = 845; s.energy = 64;
     s.stats = { planted: 159, harvested: 118, sold: 122, earned: 2010 };
     s.selectedTool = 'basket'; s.farmer.tool = 'basket'; s.farmer.swing = 0.3;
-    // on the path left of the stall, clear of its sign and the panel
-    s.farmer.x = 876; s.farmer.y = 376; s.farmer.dir = 'right';
+    // on the path left of the stall crates, clear of sign and panel
+    s.farmer.x = 820; s.farmer.y = 400; s.farmer.dir = 'right';
     s.panel = 'market';
+    s.contracts[0].deadlineDay = 14; s.contracts[1].deadlineDay = 15; s.contracts[2].deadlineDay = 14;
     s.message = 'Sun Market day: Mira pays +40% for wheat!';
   } else if (scene === 'winter') {
     s.day = 25; s.weather = 'snow'; s.timeOfDay = 0.78;
@@ -178,8 +190,9 @@ export function showcaseState(scene) {
     s.upgrades.greenhouse = true;
     s.selectedTool = 'feed'; s.farmer.tool = 'feed'; s.farmer.swing = 0.5;
     // inside the pen feeding the animals, clear of badges and pond
-    s.farmer.x = 1012; s.farmer.y = 488; s.farmer.dir = 'right';
+    s.farmer.x = 988; s.farmer.y = 488; s.farmer.dir = 'right';
     s.panel = 'calendar';
+    s.contracts[0].deadlineDay = 26; s.contracts[1].deadlineDay = 27; s.contracts[2].deadlineDay = 26;
     s.message = 'Lantern Night in 2 days — plan the last winter harvest.';
   }
   return s;
