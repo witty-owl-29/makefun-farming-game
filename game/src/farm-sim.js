@@ -1,0 +1,198 @@
+// Farm simulation for Sunmeadow Terraces: tilling, planting, watering,
+// harvesting, overnight growth, weather, pests, animal care, quests and
+// the day loop. Pure functions over state so playtests can drive them.
+
+import { CROPS, cropStageIndex, seasonGrowthFactor } from './data-crops.js';
+import { ANIMALS, QUESTS, WEATHER_KINDS, seasonOf } from './data-world.js';
+import { plotAt, unlockedRows } from './state.js';
+import { rotateMarketPrices, seededRandom } from './economy.js';
+
+export const ENERGY_COST = { till: 3, plant: 2, water: 2, harvest: 3, feed: 2, spray: 2, collect: 1 };
+
+function spendEnergy(state, amount) {
+  if (state.energy < amount) return false;
+  state.energy -= amount;
+  return true;
+}
+
+export function tillSoil(state, col, row) {
+  const p = plotAt(state, col, row);
+  if (!p || row >= unlockedRows(state)) return { ok: false, reason: 'That terrace is not open yet' };
+  if (p.tilled) return { ok: false, reason: 'Already tilled' };
+  if (!spendEnergy(state, ENERGY_COST.till)) return { ok: false, reason: 'Too tired — sleep at the farmhouse' };
+  p.tilled = true;
+  return { ok: true };
+}
+
+export function plantSeed(state, col, row, cropId) {
+  const p = plotAt(state, col, row);
+  if (!p || !p.tilled) return { ok: false, reason: 'Till the soil first' };
+  if (p.crop) return { ok: false, reason: 'A crop already grows here' };
+  if ((state.seeds[cropId] || 0) < 1) return { ok: false, reason: `No ${CROPS[cropId]?.name || ''} seeds left` };
+  if (!spendEnergy(state, ENERGY_COST.plant)) return { ok: false, reason: 'Too tired — sleep at the farmhouse' };
+  state.seeds[cropId] -= 1;
+  p.crop = cropId;
+  p.age = 0;
+  p.pest = false;
+  state.stats.planted += 1;
+  return { ok: true };
+}
+
+export function waterTile(state, col, row) {
+  const p = plotAt(state, col, row);
+  if (!p || !p.crop) return { ok: false, reason: 'Nothing planted here' };
+  if (!spendEnergy(state, ENERGY_COST.water)) return { ok: false, reason: 'Too tired — sleep at the farmhouse' };
+  p.watered = true;
+  return { ok: true };
+}
+
+export function sprayTile(state, col, row) {
+  const p = plotAt(state, col, row);
+  if (!p || !p.crop) return { ok: false, reason: 'Nothing planted here' };
+  if (!p.pest) return { ok: false, reason: 'No pests here' };
+  if (!spendEnergy(state, ENERGY_COST.spray)) return { ok: false, reason: 'Too tired — sleep at the farmhouse' };
+  p.pest = false;
+  return { ok: true };
+}
+
+export function harvestTile(state, col, row) {
+  const p = plotAt(state, col, row);
+  if (!p || !p.crop) return { ok: false, reason: 'Nothing to harvest' };
+  if (cropStageIndex(p.crop, p.age) < 4) return { ok: false, reason: 'Not ripe yet' };
+  if (!spendEnergy(state, ENERGY_COST.harvest)) return { ok: false, reason: 'Too tired — sleep at the farmhouse' };
+  const cropId = p.crop;
+  const yieldCount = p.pest ? 1 : (p.fertilized ? 3 : 2);
+  state.harvest[cropId] += yieldCount;
+  state.stats.harvested += yieldCount;
+  p.crop = null;
+  p.age = 0;
+  p.watered = false;
+  p.pest = false;
+  p.fertilized = false;
+  return { ok: true, cropId, yieldCount };
+}
+
+export function feedAnimals(state, animalId) {
+  const animal = ANIMALS[animalId];
+  if (!animal) return { ok: false, reason: 'Unknown animal' };
+  if (state.animalsFed[animalId]) return { ok: false, reason: 'Already fed today' };
+  if (state.coins < animal.feedCost) return { ok: false, reason: 'Not enough coins for feed' };
+  if (!spendEnergy(state, ENERGY_COST.feed)) return { ok: false, reason: 'Too tired — sleep at the farmhouse' };
+  state.coins -= animal.feedCost;
+  state.animalsFed[animalId] = true;
+  return { ok: true };
+}
+
+export function collectGoods(state, animalId) {
+  const animal = ANIMALS[animalId];
+  if (!animal) return { ok: false, reason: 'Unknown animal' };
+  const ready = state.goodsReady[animalId] || 0;
+  if (ready < 1) return { ok: false, reason: `No ${animal.good.toLowerCase()} ready yet` };
+  if (!spendEnergy(state, ENERGY_COST.collect)) return { ok: false, reason: 'Too tired — sleep at the farmhouse' };
+  state.goods[animal.good.toLowerCase()] += ready;
+  state.goodsReady[animalId] = 0;
+  return { ok: true, good: animal.good, count: ready };
+}
+
+export function rollWeather(state) {
+  const rand = seededRandom(state.seed * 31 + state.day * 131);
+  const { season } = seasonOf(state.day);
+  const roll = rand();
+  let weather = 'sunny';
+  if (season.id === 'winter') weather = roll < 0.45 ? 'snow' : 'sunny';
+  else if (season.id === 'spring') weather = roll < 0.4 ? 'rain' : (roll < 0.5 ? 'pests' : 'sunny');
+  else if (season.id === 'summer') weather = roll < 0.25 ? 'drought' : (roll < 0.4 ? 'rain' : (roll < 0.5 ? 'pests' : 'sunny'));
+  else weather = roll < 0.3 ? 'storm' : (roll < 0.5 ? 'rain' : 'sunny');
+  state.weather = weather;
+  return weather;
+}
+
+export function growCropsOvernight(state) {
+  const { season } = seasonOf(state.day);
+  const weather = WEATHER_KINDS[state.weather] || WEATHER_KINDS.sunny;
+  const rand = seededRandom(state.seed * 17 + state.day * 57);
+  let ripened = 0;
+  let pestHits = 0;
+  for (const p of state.plots) {
+    if (!p.crop) continue;
+    const before = cropStageIndex(p.crop, p.age);
+    let growth = seasonGrowthFactor(p.crop, season.id) * weather.growth;
+    if (state.upgrades.greenhouse && season.id === 'winter') growth = 1.0;
+    if (weather.waters || p.watered) growth *= 1.15;
+    else if (state.weather === 'drought') growth *= 0.5;
+    else growth *= 0.75;
+    if (p.pest) growth *= 0.5;
+    p.age += growth;
+    if (cropStageIndex(p.crop, p.age) === 4 && before < 4) ripened += 1;
+    if (state.weather === 'pests' && rand() < 0.3 && cropStageIndex(p.crop, p.age) >= 3) {
+      p.pest = true;
+      pestHits += 1;
+    }
+    if (state.weather === 'storm' && rand() < 0.08 && cropStageIndex(p.crop, p.age) >= 3) {
+      p.age = Math.max(0, p.age - 1);
+    }
+    p.watered = false;
+  }
+  if (state.upgrades.sprinkler) {
+    for (let c = 0; c < 12; c++) {
+      const p = plotAt(state, c, 0);
+      if (p && p.crop) p.watered = true;
+    }
+  }
+  return { ripened, pestHits };
+}
+
+export function produceAnimalGoods(state) {
+  const made = {};
+  for (const [id, animal] of Object.entries(ANIMALS)) {
+    if (state.animalsFed[id]) {
+      state.goodsReady[id] = (state.goodsReady[id] || 0) + animal.count;
+      made[id] = animal.count;
+    }
+    state.animalsFed[id] = false;
+  }
+  return made;
+}
+
+export function questProgress(state, quest) {
+  return Object.entries(quest.need).map(([item, need]) => ({
+    item,
+    need,
+    have: (state.harvest[item] || 0) + (state.goods[item] || 0),
+  }));
+}
+
+export function completeQuest(state, questId) {
+  const quest = QUESTS.find((q) => q.id === questId);
+  if (!quest) return { ok: false, reason: 'Unknown quest' };
+  if (!state.activeQuests.includes(questId)) return { ok: false, reason: 'Quest not active' };
+  const progress = questProgress(state, quest);
+  if (progress.some((p) => p.have < p.need)) return { ok: false, reason: 'Not enough goods yet' };
+  for (const p of progress) {
+    let left = p.need;
+    const fromHarvest = Math.min(state.harvest[p.item] || 0, left);
+    state.harvest[p.item] -= fromHarvest;
+    left -= fromHarvest;
+    if (left > 0) state.goods[p.item] -= left;
+  }
+  state.coins += quest.reward;
+  state.questsDone.push(questId);
+  state.activeQuests = state.activeQuests.filter((id) => id !== questId);
+  const next = QUESTS.find((q) => !state.questsDone.includes(q.id) && !state.activeQuests.includes(q.id));
+  if (next) state.activeQuests.push(next.id);
+  return { ok: true, reward: quest.reward };
+}
+
+export function endDay(state) {
+  const grown = growCropsOvernight(state);
+  const goods = produceAnimalGoods(state);
+  state.day += 1;
+  state.energy = state.maxEnergy;
+  state.timeOfDay = 0.3;
+  rollWeather(state);
+  rotateMarketPrices(state);
+  const { season, dayInSeason } = seasonOf(state.day);
+  const weatherLabel = (WEATHER_KINDS[state.weather] || {}).label || '';
+  state.message = `${season.name} Day ${dayInSeason}. ${weatherLabel}. ${grown.ripened} crop(s) ripened overnight.`;
+  return { grown, goods, season: season.name, dayInSeason };
+}

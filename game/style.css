@@ -1,0 +1,57 @@
+/* Sunmeadow Terraces page shell: warm backdrop, centred canvas, hint line. */
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: linear-gradient(180deg, #fdf3d8 0%, #f3e2b3 55%, #e6cf9a 100%);
+  font-family: system-ui, "Segoe UI", sans-serif;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#stage {
+  padding: 12px;
+  text-align: center;
+}
+
+#game {
+  width: min(1280px, 96vw);
+  height: auto;
+  border: 4px solid #8a5a33;
+  border-radius: 14px;
+  box-shadow: 0 14px 40px rgba(90, 58, 30, 0.35);
+  background: #aee3f5;
+  cursor: pointer;
+}
+
+#hint {
+  margin: 10px 0 0;
+  color: #5b3a1e;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* Bare mode (showcase scenes): the canvas alone fills the window. */
+body.bare {
+  background: #aee3f5;
+}
+
+body.bare #stage {
+  padding: 0;
+}
+
+body.bare #game {
+  width: 1280px;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+body.bare #hint {
+  display: none;
+}
