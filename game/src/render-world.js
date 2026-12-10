@@ -310,6 +310,10 @@ export function drawToolInHand(ctx, toolId, x, y, angle) {
 export function drawFarmer(ctx, state, t) {
   const f = state.farmer;
   const bob = Math.sin(t * 6) * 1.2;
+  ctx.save();
+  ctx.translate(f.x, f.y + 26);
+  ctx.scale(1.3, 1.3);
+  ctx.translate(-f.x, -(f.y + 26));
   const x = f.x, y = f.y + bob * 0.4;
   ctx.fillStyle = 'rgba(0,0,0,0.18)';
   ctx.beginPath(); ctx.ellipse(x, y + 26, 15, 5, 0, 0, Math.PI * 2); ctx.fill();
@@ -351,6 +355,7 @@ export function drawFarmer(ctx, state, t) {
       ctx.beginPath(); ctx.arc(handX + dx, y + dy, 2.2, 0, Math.PI * 2); ctx.fill();
     }
   }
+  ctx.restore();
 }
 
 export function drawAnimals(ctx, state, t) {
