@@ -1,13 +1,16 @@
 // Farm simulation for Sunmeadow Terraces: tilling, planting, watering,
-// harvesting, tool targeting, overnight growth, weather, pests, six
-// animal kinds, milling goods, delivery contracts with deadlines,
-// quests, the coin goal and the day loop. Pure functions over state
-// so playtests can drive them.
+// harvesting, tool targeting, overnight growth, weather, pests,
+// eight animal kinds, milling goods, delivery contracts with
+// deadlines, quests, the coin goal and the day loop. Pure functions
+// over state so playtests can drive them.
 
 import { CROPS, cropStageIndex, seasonGrowthFactor } from './data-crops.js';
-import { ANIMALS, CONTRACT_TEMPLATES, FARM_GOAL, MILL_GOODS, NEIGHBOURS, QUESTS, WEATHER_KINDS, makeContractFromTemplate, seasonOf } from './data-world.js';
+import { ANIMALS, FARM_GOAL, MILL_GOODS, NEIGHBOURS, QUESTS, WEATHER_KINDS, seasonOf } from './data-world.js';
 import { GRID_COLS, GRID_ROWS, plotAt, unlockedRows } from './state.js';
 import { rotateMarketPrices, seededRandom } from './economy.js';
+import { completeContract, contractProgress, heldCount, refreshContracts } from './contracts.js';
+
+export { completeContract, contractProgress, heldCount, refreshContracts };
 
 export const ENERGY_COST = { till: 3, plant: 2, water: 2, harvest: 3, feed: 2, spray: 2, collect: 1, mill: 2 };
 
@@ -79,9 +82,12 @@ export function harvestTile(state, col, row) {
   if (!spendEnergy(state, ENERGY_COST.harvest)) return { ok: false, reason: 'Too tired — sleep at the farmhouse' };
   const cropId = p.crop;
   // pest net keeps pests from eating the yield; the big basket adds
-  // one more to every harvest
+  // one more to every harvest; the orchard ladder reaches the top
+  // fruit, so fruit crops yield one extra
   let yieldCount = (p.pest && !state.upgrades.pestnet) ? 1 : (p.fertilized ? 3 : 2);
   if (state.upgrades.basket2) yieldCount += 1;
+  const FRUIT_KINDS = ['round', 'cluster', 'berry', 'big'];
+  if (state.upgrades.orchard && FRUIT_KINDS.includes(CROPS[cropId].fruit)) yieldCount += 1;
   state.harvest[cropId] += yieldCount;
   state.stats.harvested += yieldCount;
   p.crop = null;
@@ -142,6 +148,8 @@ export function growCropsOvernight(state) {
     else if (state.weather === 'drought') growth *= 0.5;
     else growth *= 0.75;
     if (p.pest) growth *= 0.5;
+    // the compost heap feeds every bed: +15% overnight growth
+    if (state.upgrades.compost) growth *= 1.15;
     p.age += growth;
     if (cropStageIndex(p.crop, p.age) === 4 && before < 4) ripened += 1;
     const pestChance = state.upgrades.pestnet ? 0.12 : 0.3;
@@ -172,6 +180,15 @@ export function growCropsOvernight(state) {
       }
     }
   }
+  // the rain barrel drips onto terrace 4 (rows 6-7) all morning
+  if (state.upgrades.rainbarrel) {
+    for (let r = 6; r < 8; r++) {
+      for (let c = 0; c < GRID_COLS; c++) {
+        const p = plotAt(state, c, r);
+        if (p && p.crop) p.watered = true;
+      }
+    }
+  }
   return { ripened, pestHits };
 }
 
@@ -191,10 +208,6 @@ export function produceAnimalGoods(state) {
 
 // Milling: turn two raw items into one good worth more than its
 // ingredients. Needs the mill upgrade; any listed input option works.
-export function heldCount(state, itemId) {
-  return (state.harvest[itemId] || 0) + (state.goods[itemId] || 0) + (state.milled[itemId] || 0);
-}
-
 export function millGood(state, goodId) {
   const good = MILL_GOODS[goodId];
   if (!good) return { ok: false, reason: 'Unknown mill good' };
@@ -211,45 +224,8 @@ export function millGood(state, goodId) {
   return { ok: true, good: good.name, used: option.item };
 }
 
-// Contracts: three on the board, each with a deadline. Deliver early
-// for the bonus; miss the deadline and the contract is replaced.
-export function contractProgress(state, contract) {
-  return { item: contract.item, need: contract.need, have: heldCount(state, contract.item), daysLeft: contract.deadlineDay - state.day };
-}
-
-export function completeContract(state, index) {
-  const contract = state.contracts[index];
-  if (!contract) return { ok: false, reason: 'No such contract' };
-  if (state.day > contract.deadlineDay) return { ok: false, reason: 'Contract expired' };
-  if (heldCount(state, contract.item) < contract.need) return { ok: false, reason: 'Not enough goods yet' };
-  let left = contract.need;
-  const fromHarvest = Math.min(state.harvest[contract.item] || 0, left);
-  state.harvest[contract.item] -= fromHarvest;
-  left -= fromHarvest;
-  const fromGoods = Math.min(state.goods[contract.item] || 0, left);
-  state.goods[contract.item] -= fromGoods;
-  left -= fromGoods;
-  if (left > 0) state.milled[contract.item] -= left;
-  const early = state.day < contract.deadlineDay;
-  const paid = contract.reward + (early ? contract.bonus : 0);
-  state.coins += paid;
-  state.stats.earned += paid;
-  state.contracts.splice(index, 1);
-  refreshContracts(state);
-  return { ok: true, paid, early };
-}
-
-export function refreshContracts(state) {
-  state.contracts = state.contracts.filter((c) => state.day <= c.deadlineDay);
-  let guard = 0;
-  while (state.contracts.length < 3 && guard < 24) {
-    const tpl = CONTRACT_TEMPLATES[(state.day * 3 + guard) % CONTRACT_TEMPLATES.length];
-    guard += 1;
-    if (state.contracts.some((c) => c.templateId === tpl.id)) continue;
-    state.contracts.push(makeContractFromTemplate(tpl, state.day));
-  }
-  return state.contracts;
-}
+// Delivery contracts live in contracts.js (board, deadlines,
+// early bonuses); farm-sim re-exports them for existing callers.
 
 // The farm goal: lifetime earnings against the 1,500c Lantern Night
 // target, with the days left to close the gap.
@@ -279,9 +255,10 @@ export function questProgress(state, quest) {
 const QUEST_GIVER = {
   q1: 'mira', q2: 'tomas', q3: 'mira', q4: 'mira', q5: 'mira',
   q6: 'sari', q7: 'tomas', q8: 'sari', q9: 'tomas', q10: 'sari',
+  q11: 'tomas', q12: 'tomas', q13: 'mira', q14: 'sari', q15: 'tomas', q16: 'sari',
 };
 
-const GOOD_LABELS = { egg: 'Eggs', milk: 'Milk', cheese: 'Cheese', honey: 'Honey', wool: 'Wool', feather: 'Feathers' };
+const GOOD_LABELS = { egg: 'Eggs', milk: 'Milk', cheese: 'Cheese', honey: 'Honey', wool: 'Wool', feather: 'Feathers', truffle: 'Truffles', fleece: 'Fleece', oil: 'Sunflower Oil', lemoncurd: 'Lemon Curd' };
 
 export function questItemLabel(itemId) {
   if (CROPS[itemId]) return CROPS[itemId].name;
@@ -322,7 +299,10 @@ export function completeQuest(state, questId) {
     const fromHarvest = Math.min(state.harvest[p.item] || 0, left);
     state.harvest[p.item] -= fromHarvest;
     left -= fromHarvest;
-    if (left > 0) state.goods[p.item] -= left;
+    const fromGoods = Math.min(state.goods[p.item] || 0, left);
+    state.goods[p.item] -= fromGoods;
+    left -= fromGoods;
+    if (left > 0) state.milled[p.item] -= left;
   }
   state.coins += quest.reward;
   state.questsDone.push(questId);

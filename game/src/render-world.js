@@ -1,15 +1,17 @@
 // World rendering for Sunmeadow Terraces: a pseudo-3D farm in one
 // warm canvas — parallax hills and tree lines behind five tall
 // stone-walled terraces with stairs between levels, a waterwheel
-// brook flowing downhill, eighteen crops at five growth stages
+// brook flowing downhill, twenty-four crops at five growth stages
 // (tall crops standing upright with layered crowns), buildings with
 // visible side faces, roof planes and long cast shadows, the farmer
-// with swinging tools, six animal kinds, the mill, the market and
-// weather. One sun, top-right, lights every face and shadow.
+// with swinging tools, eight animal kinds, village life, the mill,
+// the market and weather. One sun, top-right, lights every face.
 
 import { CROPS, cropStageIndex } from './data-crops.js';
 import { ANIMALS, NEIGHBOURS, festivalOn, seasonOf } from './data-world.js';
 import { GRID_COLS, GRID_ROWS, plotAt, unlockedRows } from './state.js';
+import { drawBarnAndSilo, drawBirdsAndButterflies, drawChimneySmoke, drawFlowerMeadow, drawNeighbourWalker, drawPondBridge, drawWindmillTower } from './render-village.js';
+import { drawToolActionFx } from './render-action-fx.js';
 
 export const VIEW_W = 1280;
 export const VIEW_H = 720;
@@ -172,10 +174,10 @@ function drawSideFace(ctx, x, y, w, h, depth, color, edgeColor) {
 
 // Crisp world label: a pale halo stroked behind the glyphs keeps text
 // readable over grass and soil at any size without a panel behind it
-function drawHaloText(ctx, text, x, y, fill = '#4a2f16') {
+function drawHaloText(ctx, text, x, y, fill = '#3d2408') {
   ctx.lineJoin = 'round';
-  ctx.strokeStyle = 'rgba(255,248,230,0.88)';
-  ctx.lineWidth = 4;
+  ctx.strokeStyle = 'rgba(255,248,230,0.95)';
+  ctx.lineWidth = 5;
   ctx.strokeText(text, x, y);
   ctx.fillStyle = fill;
   ctx.fillText(text, x, y);
@@ -869,8 +871,27 @@ export function drawCropStage(ctx, cropId, stage, cx, cy, t) {
       ctx.beginPath(); ctx.moveTo(cx + bx, cy - 8); ctx.quadraticCurveTo(cx + bx - 3 + sway, cy - 16, cx + bx - 6 + sway, cy - 20); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(cx + bx, cy - 8); ctx.quadraticCurveTo(cx + bx + 3 + sway, cy - 16, cx + bx + 6 + sway, cy - 20); ctx.stroke();
     }
+  } else if (crop.fruit === 'cap') {
+    // mushroom: three plump caps on pale stems, spotted and
+    // outlined — the winter silhouette nothing else in the field has
+    for (const [bx, s] of [[-11, 0.8], [0, 1.05], [11, 0.85]]) {
+      ctx.fillStyle = '#f5efdd';
+      ctx.fillRect(cx + bx - 3.4 * s, cy - 2, 6.8 * s, 13 * s);
+      ctx.strokeStyle = 'rgba(150,130,90,0.65)'; ctx.lineWidth = 1.4;
+      ctx.strokeRect(cx + bx - 3.4 * s, cy - 2, 6.8 * s, 13 * s);
+      ctx.fillStyle = crop.ripe;
+      ctx.beginPath(); ctx.ellipse(cx + bx, cy - 3, 11 * s, 7.6 * s, 0, Math.PI, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(110,45,20,0.65)'; ctx.lineWidth = 1.8; ctx.stroke();
+      ctx.fillStyle = 'rgba(255,240,220,0.9)';
+      for (const [dx, dy] of [[-4.4, -6.4], [2.6, -8.4], [5.4, -4.4]]) {
+        ctx.beginPath(); ctx.arc(cx + bx + dx * s, cy + dy * s, 1.7 * s, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      ctx.beginPath(); ctx.ellipse(cx + bx - 4 * s, cy - 7 * s, 3 * s, 1.8 * s, -0.4, 0, Math.PI * 2); ctx.fill();
+    }
   } else {
-    // tomato: three large glossy outlined rounds, shaded under, lit on top
+    // tomato / lemon / peach: three large glossy outlined rounds,
+    // shaded under, lit on top
     for (const [dx, dy, r] of [[-10, -2, 8.8], [8, -6, 9.2], [0, 7, 8.2]]) {
       ctx.fillStyle = crop.ripe;
       ctx.beginPath(); ctx.arc(cx + dx, cy + dy, r, 0, Math.PI * 2); ctx.fill();
@@ -1421,30 +1442,59 @@ export function drawAnimals(ctx, state, t) {
     ctx.beginPath(); ctx.arc(postX - 1.2, postY - 8.6, 1.6, 0, Math.PI * 2); ctx.fill();
   }
   ctx.font = 'bold 15.5px system-ui, sans-serif';
-  drawHaloText(ctx, 'Animal Pen — feed daily, collect goods', penX + 8, penY - 15);
+  drawHaloText(ctx, 'Animal Pen — 7 kinds + duck pond', penX + 8, penY - 15);
   // chickens wandering, big enough to read at thumbnail size, with a
   // nest of visible eggs beside them
   for (let i = 0; i < ANIMALS.chicken.count; i++) {
-    const cx = penX + 40 + i * 40 + Math.sin(t * 0.9 + i * 2.1) * 8;
-    const cy = penY + 44 + (i % 2) * 26 + Math.cos(t * 1.3 + i) * 3;
-    drawDropShadow(ctx, cx, cy + 13, 16, 4.6, 0.9);
+    const cx = penX + 34 + i * 33 + Math.sin(t * 0.9 + i * 2.1) * 5;
+    const cy = penY + 40 + (i % 2) * 20 + Math.cos(t * 1.3 + i) * 2.4;
+    drawDropShadow(ctx, cx, cy + 12, 15, 4.4, 0.9);
     ctx.fillStyle = '#fff6e8';
-    ctx.beginPath(); ctx.ellipse(cx, cy, 16, 12.8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx, cy, 14.5, 11.5, 0, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = 'rgba(160,125,80,0.6)'; ctx.lineWidth = 1.6; ctx.stroke();
-    ctx.beginPath(); ctx.arc(cx + 12.5, cy - 9.5, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 11, cy - 8.5, 7.2, 0, Math.PI * 2); ctx.fill();
     ctx.stroke();
     ctx.fillStyle = '#f3e3c2';
-    ctx.beginPath(); ctx.ellipse(cx - 4, cy + 1, 9, 6.5, -0.4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx - 3.6, cy + 1, 8.2, 6, -0.4, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#e23b2e';
-    ctx.beginPath(); ctx.arc(cx + 12, cy - 16.5, 3.8, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(cx + 8, cy - 15, 2.8, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 10.5, cy - 15, 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 7, cy - 13.6, 2.6, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#f2a03d';
-    ctx.beginPath(); ctx.moveTo(cx + 18, cy - 9); ctx.lineTo(cx + 25, cy - 6.4); ctx.lineTo(cx + 18, cy - 4.4); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(cx + 16.4, cy - 8); ctx.lineTo(cx + 22.6, cy - 5.6); ctx.lineTo(cx + 16.4, cy - 3.8); ctx.fill();
     ctx.fillStyle = '#3a2a1a';
-    ctx.beginPath(); ctx.arc(cx + 13.5, cy - 10, 1.6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 12, cy - 9, 1.5, 0, Math.PI * 2); ctx.fill();
   }
+  // pig in its mud patch, snout down by a dug-up truffle
+  const pigX = penX + 166 + Math.sin(t * 0.8) * 3, pigY = penY + 42;
+  ctx.fillStyle = 'rgba(140,105,65,0.4)';
+  ctx.beginPath(); ctx.ellipse(pigX, pigY + 12, 27, 7.5, 0, 0, Math.PI * 2); ctx.fill();
+  drawDropShadow(ctx, pigX, pigY + 14, 22, 4.6, 0.9);
+  ctx.fillStyle = '#f2a7b8';
+  ctx.beginPath(); ctx.ellipse(pigX, pigY, 19, 13, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(170,90,110,0.6)'; ctx.lineWidth = 1.7; ctx.stroke();
+  ctx.beginPath(); ctx.arc(pigX + 16, pigY - 4, 8.6, 0, Math.PI * 2); ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#e87f98';
+  ctx.beginPath(); ctx.ellipse(pigX + 22.4, pigY - 3, 4.6, 3.6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(150,60,85,0.6)'; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.fillStyle = '#a83a55';
+  ctx.beginPath(); ctx.arc(pigX + 21.4, pigY - 3, 1, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(pigX + 23.8, pigY - 3, 1, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#e87f98';
+  ctx.beginPath(); ctx.moveTo(pigX + 10, pigY - 11); ctx.lineTo(pigX + 15, pigY - 15); ctx.lineTo(pigX + 16.4, pigY - 8); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#3a2a1a';
+  ctx.beginPath(); ctx.arc(pigX + 15, pigY - 6, 1.5, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#e87f98'; ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.arc(pigX - 20, pigY - 4, 3.6, 0.4, 4.6); ctx.stroke();
+  ctx.fillStyle = '#e87f98';
+  ctx.fillRect(pigX - 12, pigY + 10, 5, 7);
+  ctx.fillRect(pigX + 8, pigY + 10, 5, 7);
+  ctx.fillStyle = '#5b3a1e';
+  ctx.beginPath(); ctx.arc(pigX + 17, pigY + 14, 4.6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,240,200,0.7)';
+  ctx.beginPath(); ctx.arc(pigX + 15.6, pigY + 12.6, 1.4, 0, Math.PI * 2); ctx.fill();
   // egg nest
-  const nestX = penX + 24, nestY = penY + 118;
+  const nestX = penX + 22, nestY = penY + 88;
   ctx.fillStyle = '#c9a35f';
   ctx.beginPath(); ctx.ellipse(nestX, nestY, 20, 8, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#fff6e8';
@@ -1452,35 +1502,35 @@ export function drawAnimals(ctx, state, t) {
     ctx.beginPath(); ctx.ellipse(nestX + dx, nestY + dy, 5.4, 6.8, 0, 0, Math.PI * 2); ctx.fill();
   }
   // cow, half again as large, milk pail at her feet
-  const cowX = penX + 196 + Math.sin(t * 0.5) * 5, cowY = penY + 58;
+  const cowX = penX + 226 + Math.sin(t * 0.5) * 3, cowY = penY + 60;
   drawDropShadow(ctx, cowX + 6, cowY + 31, 42, 7.4, 0.95);
   ctx.fillStyle = '#f7efe2';
-  roundRect(ctx, cowX - 38, cowY - 20, 76, 40, 12); ctx.fill();
+  roundRect(ctx, cowX - 36, cowY - 19, 72, 38, 12); ctx.fill();
   ctx.strokeStyle = 'rgba(140,105,70,0.6)'; ctx.lineWidth = 1.9; ctx.stroke();
   ctx.fillStyle = '#8a6a4a';
   ctx.beginPath(); ctx.arc(cowX - 14, cowY - 6, 12, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(cowX + 16, cowY + 6, 9, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(cowX + 2, cowY - 14, 7, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#f3e9dc';
-  ctx.beginPath(); ctx.arc(cowX + 46, cowY - 14, 14.5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cowX + 43, cowY - 13, 13.4, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#e8a2b4';
-  ctx.beginPath(); ctx.ellipse(cowX + 52, cowY - 6, 10, 7, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(cowX + 49, cowY - 5, 9.4, 6.6, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#3a2a1a';
-  ctx.beginPath(); ctx.arc(cowX + 49, cowY - 7, 1.6, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.arc(cowX + 56, cowY - 7, 1.6, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.arc(cowX + 42, cowY - 17, 2, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cowX + 46, cowY - 6, 1.6, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cowX + 53, cowY - 6, 1.6, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cowX + 39, cowY - 16, 2, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = '#d9c9a8'; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.moveTo(cowX + 34, cowY - 24); ctx.lineTo(cowX + 28, cowY - 31); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(cowX + 54, cowY - 24); ctx.lineTo(cowX + 60, cowY - 31); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cowX + 32, cowY - 22); ctx.lineTo(cowX + 26, cowY - 29); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cowX + 51, cowY - 22); ctx.lineTo(cowX + 57, cowY - 29); ctx.stroke();
   ctx.fillStyle = '#8a6a4a';
-  ctx.fillRect(cowX - 28, cowY + 18, 8, 17);
-  ctx.fillRect(cowX + 20, cowY + 18, 8, 17);
+  ctx.fillRect(cowX - 26, cowY + 17, 8, 16);
+  ctx.fillRect(cowX + 19, cowY + 17, 8, 16);
   ctx.fillStyle = '#c7d0d8';
-  ctx.beginPath(); ctx.moveTo(cowX + 44, cowY + 22); ctx.lineTo(cowX + 62, cowY + 22); ctx.lineTo(cowX + 59, cowY + 36); ctx.lineTo(cowX + 47, cowY + 36); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(cowX - 54, cowY + 21); ctx.lineTo(cowX - 38, cowY + 21); ctx.lineTo(cowX - 40.6, cowY + 34); ctx.lineTo(cowX - 51.4, cowY + 34); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#ffffff';
-  ctx.beginPath(); ctx.ellipse(cowX + 53, cowY + 23, 8.4, 2.6, 0, 0, Math.PI * 2); ctx.fill();
-  // goat, larger, with a cheese wheel on the hay bale beside it
-  const goatX = penX + 84 + Math.cos(t * 0.7) * 6, goatY = penY + 112;
+  ctx.beginPath(); ctx.ellipse(cowX - 46, cowY + 22, 7.6, 2.4, 0, 0, Math.PI * 2); ctx.fill();
+  // goat, larger, with a cheese wheel beside it
+  const goatX = penX + 66 + Math.cos(t * 0.7) * 4, goatY = penY + 114;
   drawDropShadow(ctx, goatX + 4, goatY + 19, 27, 5.4, 0.9);
   ctx.fillStyle = '#efe7d6';
   roundRect(ctx, goatX - 25, goatY - 13, 50, 27, 9); ctx.fill();
@@ -1494,15 +1544,15 @@ export function drawAnimals(ctx, state, t) {
   ctx.fillRect(goatX - 17, goatY + 12, 7, 14);
   ctx.fillRect(goatX + 12, goatY + 12, 7, 14);
   ctx.fillStyle = '#e8c25a';
-  ctx.beginPath(); ctx.arc(goatX + 52, goatY + 8, 11, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(penX + 102, penY + 128, 8.6, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#c98d1d';
-  for (const [dx, dy] of [[-4, -3], [3, 2], [-1, 5]]) {
-    ctx.beginPath(); ctx.arc(goatX + 52 + dx, goatY + 8 + dy, 2, 0, Math.PI * 2); ctx.fill();
+  for (const [dx, dy] of [[-3, -2.4], [2.4, 1.6], [-0.8, 4]]) {
+    ctx.beginPath(); ctx.arc(penX + 102 + dx, penY + 128 + dy, 1.7, 0, Math.PI * 2); ctx.fill();
   }
   // sheep: two fluffy wool balls with dark faces, grazing mid-pen
   for (let i = 0; i < ANIMALS.sheep.count; i++) {
-    const sx2 = penX + 158 + i * 14 + Math.sin(t * 0.6 + i * 2.4) * 4;
-    const sy2 = penY + 102 + i * 26;
+    const sx2 = penX + (i === 0 ? 134 : 172) + Math.sin(t * 0.6 + i * 2.4) * 3;
+    const sy2 = penY + (i === 0 ? 108 : 130);
     drawDropShadow(ctx, sx2, sy2 + 15, 20, 4.6, 0.9);
     ctx.fillStyle = '#f7f3ea';
     for (const [dx, dy, r] of [[-11, -2, 10], [0, -6, 12], [11, -2, 10], [-5, 3, 9], [6, 3, 9]]) {
@@ -1517,38 +1567,71 @@ export function drawAnimals(ctx, state, t) {
     ctx.fillRect(sx2 - 10, sy2 + 8, 4.6, 9);
     ctx.fillRect(sx2 + 6, sy2 + 8, 4.6, 9);
   }
-  // beehives, taller, with a honey dipper jar beside them; the extra
-  // beehive upgrade adds a third hive to the row
+  // alpaca: a fluffy fleece body on a long neck, a shorn fleece
+  // tuft beside it, standing clear of the sheep and the hives
+  const alpX = penX + 220 + Math.sin(t * 0.55) * 2.4, alpY = penY + 122;
+  drawDropShadow(ctx, alpX, alpY + 26, 24, 5, 0.9);
+  ctx.fillStyle = '#d9c49a';
+  ctx.fillRect(alpX - 13, alpY + 12, 5.4, 15);
+  ctx.fillRect(alpX + 8, alpY + 12, 5.4, 15);
+  ctx.fillStyle = '#efe3c2';
+  for (const [dx, dy, r] of [[-13, -3, 10.4], [-2, -7, 12], [9, -4, 10.4], [-7, 4, 9.4], [5, 4, 9.4]]) {
+    ctx.beginPath(); ctx.arc(alpX + dx, alpY + dy, r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(170,145,100,0.55)'; ctx.lineWidth = 1.4; ctx.stroke();
+  }
+  ctx.fillStyle = '#e8d3ac';
+  ctx.fillRect(alpX + 11, alpY - 34, 8, 28);
+  ctx.strokeStyle = 'rgba(170,145,100,0.6)'; ctx.lineWidth = 1.4;
+  ctx.strokeRect(alpX + 11, alpY - 34, 8, 28);
+  ctx.fillStyle = '#efe3c2';
+  ctx.beginPath(); ctx.ellipse(alpX + 17, alpY - 39, 8.4, 6.2, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(alpX + 11, alpY - 44); ctx.lineTo(alpX + 9, alpY - 50); ctx.lineTo(alpX + 14, alpY - 45); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(alpX + 20, alpY - 45); ctx.lineTo(alpX + 21, alpY - 51); ctx.lineTo(alpX + 24, alpY - 44); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#3a2a1a';
+  ctx.beginPath(); ctx.arc(alpX + 19, alpY - 40, 1.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#efe3c2';
+  ctx.beginPath(); ctx.arc(penX + 196, penY + 142, 6.4, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(penX + 201, penY + 138, 4.8, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(170,145,100,0.55)'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.arc(penX + 196, penY + 142, 6.4, 0, Math.PI * 2); ctx.stroke();
+  // beehives stacked along the pen's right edge; the extra beehive
+  // upgrade adds a third hive to the stack
   const hiveCount = state.upgrades.beehive2 ? 3 : 2;
   for (let i = 0; i < hiveCount; i++) {
-    const hx = penX + (hiveCount === 3 ? 196 + i * 38 : 212 + i * 48), hy = penY + 110;
+    const hx = penX + 268, hy = penY + (hiveCount === 3 ? 88 + i * 26 : 96 + i * 30);
     ctx.fillStyle = '#f7c948';
-    roundRect(ctx, hx - 17, hy - 22, 34, 34, 6); ctx.fill();
-    ctx.strokeStyle = '#c98d1d'; ctx.lineWidth = 2.4;
-    for (let s = 0; s < 4; s++) { ctx.beginPath(); ctx.moveTo(hx - 17, hy - 13 + s * 8); ctx.lineTo(hx + 17, hy - 13 + s * 8); ctx.stroke(); }
+    roundRect(ctx, hx - 15, hy - 20, 30, 32, 6); ctx.fill();
+    ctx.strokeStyle = '#c98d1d'; ctx.lineWidth = 2.2;
+    for (let s = 0; s < 4; s++) { ctx.beginPath(); ctx.moveTo(hx - 15, hy - 12 + s * 8); ctx.lineTo(hx + 15, hy - 12 + s * 8); ctx.stroke(); }
     ctx.fillStyle = '#5b3a1e';
-    ctx.beginPath(); ctx.arc(hx, hy + 6, 3.4, 0, Math.PI * 2); ctx.fill();
-    for (let b = 0; b < 3; b++) {
-      ctx.beginPath(); ctx.arc(hx + Math.sin(t * 3 + b * 2 + i) * 17, hy - 30 + Math.cos(t * 4 + b) * 5, 2.6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(hx, hy + 5, 3.2, 0, Math.PI * 2); ctx.fill();
+    for (let b = 0; b < 2; b++) {
+      ctx.beginPath(); ctx.arc(hx + Math.sin(t * 3 + b * 2 + i) * 12, hy - 26 + Math.cos(t * 4 + b) * 4, 2.4, 0, Math.PI * 2); ctx.fill();
     }
   }
-  // ready badges with counts, spaced so none overlaps an animal
-  ctx.font = 'bold 14.5px system-ui, sans-serif';
+  // ready-count badges in a strip below the pen, clear of every
+  // animal, the cart and the barn: seven pen goods with counts
+  ctx.font = 'bold 11.5px system-ui, sans-serif';
   const badges = [
-    [`🥚 Egg ×${state.goodsReady.chicken}`, penX + 12, penY + 18],
-    [`🥛 Milk ×${state.goodsReady.cow}`, penX + 192, penY + 16],
-    [`🧶 Wool ×${state.goodsReady.sheep}`, penX + 188, penY + 141],
-    [`🍯 Honey ×${state.goodsReady.bees}`, penX + 202, penY + 74],
+    [`🥚 Egg ${state.goodsReady.chicken}`, 0, 0],
+    [`🥛 Milk ${state.goodsReady.cow}`, 1, 0],
+    [`🧀 Cheese ${state.goodsReady.goat}`, 2, 0],
+    [`🍯 Honey ${state.goodsReady.bees}`, 3, 0],
+    [`🐷 Truffle ${state.goodsReady.pig}`, 0, 1],
+    [`🧶 Wool ${state.goodsReady.sheep}`, 1, 1],
+    [`🦙 Fleece ${state.goodsReady.alpaca}`, 2, 1],
   ];
-  for (const [label, bx, by] of badges) {
-    const w = ctx.measureText(label).width + 16;
+  for (const [label, col, row] of badges) {
+    const bx = 948 + col * 70;
+    const by = penY + penH + 2 + row * 22;
     ctx.fillStyle = 'rgba(60,40,10,0.25)';
-    roundRect(ctx, bx + 1.5, by - 13.5, w, 21, 10); ctx.fill();
+    roundRect(ctx, bx + 1.2, by + 1.2, 68, 20, 9); ctx.fill();
     ctx.fillStyle = '#fff3cd';
-    roundRect(ctx, bx, by - 15, w, 21, 10); ctx.fill();
-    ctx.strokeStyle = '#a87c2e'; ctx.lineWidth = 1.9; ctx.stroke();
+    roundRect(ctx, bx, by, 68, 20, 9); ctx.fill();
+    ctx.strokeStyle = '#a87c2e'; ctx.lineWidth = 1.7; ctx.stroke();
     ctx.fillStyle = '#6d4808';
-    ctx.fillText(label, bx + 8, by + 1);
+    ctx.fillText(label, bx + 34 - ctx.measureText(label).width / 2, by + 14.5);
   }
 }
 
@@ -1863,8 +1946,8 @@ export function drawGreenhouseAndWell(ctx, state, t) {
     ctx.fillStyle = 'rgba(30,70,15,0.16)';
     ctx.beginPath(); ctx.ellipse(tx, ty + 4 * s, 26 * s, 10 * s, 0, 0, Math.PI); ctx.fill();
     ctx.fillStyle = seasonId === 'spring' ? '#ffb7d5' : '#f03324';
-    for (let i = 0; i < 7; i++) {
-      ctx.beginPath(); ctx.arc(tx - 18 + (i % 4) * 12, ty - 22 + Math.floor(i / 4) * 14 + (i % 2) * 5, 4.2, 0, Math.PI * 2); ctx.fill();
+    for (let i = 0; i < 12; i++) {
+      ctx.beginPath(); ctx.arc(tx - 21 + (i % 5) * 10.5, ty - 24 + Math.floor(i / 5) * 12 + (i % 2) * 4, 4.4, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = 'rgba(120,15,8,0.5)';
       ctx.lineWidth = 1.1;
       ctx.stroke();
@@ -1982,15 +2065,23 @@ export function drawPondAndQuestBoard(ctx, state, t) {
   ctx.font = 'bold 16px system-ui, sans-serif';
   ctx.fillStyle = '#5b3a1e';
   ctx.fillText('📋 Contracts', qx + 11, qy + 21);
-  ctx.font = 'bold 13px system-ui, sans-serif';
   ctx.fillStyle = '#4a2f16';
   state.contracts.slice(0, 3).forEach((contract, i) => {
     const daysLeft = Math.max(0, contract.deadlineDay - state.day);
     const short = contract.text.replace('Deliver ', '').replace('Festival Order: ', '🎉 ');
-    ctx.fillText(`${short} → ${contract.reward}c · ${daysLeft}d`, qx + 10, qy + 40 + i * 14);
+    const line = `${short} → ${contract.reward}c · ${daysLeft}d`;
+    // shrink long lines to fit the board instead of spilling past it
+    let size = 13;
+    ctx.font = `bold ${size}px system-ui, sans-serif`;
+    while (ctx.measureText(line).width > 148 && size > 10) {
+      size -= 0.5;
+      ctx.font = `bold ${size}px system-ui, sans-serif`;
+    }
+    ctx.fillText(line, qx + 10, qy + 40 + i * 14);
   });
-  // harvest cart heaped with produce, parked by the path
-  const cx0 = 962, cy0 = 556;
+  // harvest cart heaped with produce, parked by the path below the
+  // pen's badge strip
+  const cx0 = 962, cy0 = 600;
   drawLongShadow(ctx, cx0 - 2, cy0 + 44, 100, 46, 0.9);
   drawDropShadow(ctx, cx0 + 50, cy0 + 46, 56, 6.4, 0.9);
   // cart bed with a visible top plane and shaded side, so the heap
@@ -2292,7 +2383,7 @@ export function drawMill(ctx, state, t) {
   ctx.fillStyle = '#c2185b';
   ctx.fillRect(x + 88, y + 62, 10, 12);
   ctx.font = 'bold 13.5px system-ui, sans-serif';
-  drawHaloText(ctx, 'Mill — 6 goods', x + 22, y + 40, '#5b3a1e');
+  drawHaloText(ctx, 'Mill — 8 goods', x + 22, y + 40, '#5b3a1e');
 }
 
 // Lantern Night: the winter festival after dark. When the calendar
@@ -2434,14 +2525,22 @@ export function drawWorld(ctx, state, t) {
   drawTerraces(ctx, state, t);
   drawWaterwheelBrook(ctx, state, t);
   drawTargetHighlight(ctx, state, t);
+  drawWindmillTower(ctx, state, t);
   drawFarmhouse(ctx, state, t);
+  drawChimneySmoke(ctx, t);
   drawScarecrowAndCrates(ctx, state, t);
   drawPondAndQuestBoard(ctx, state, t);
+  drawPondBridge(ctx, t);
+  drawFlowerMeadow(ctx, state, t);
+  drawBirdsAndButterflies(ctx, state, t);
+  drawBarnAndSilo(ctx, state, t);
+  drawNeighbourWalker(ctx, state, t);
   drawMarketStall(ctx, state, t);
   drawAnimals(ctx, state, t);
   drawGreenhouseAndWell(ctx, state, t);
   drawMill(ctx, state, t);
   drawFarmer(ctx, state, t);
+  drawToolActionFx(ctx, state, t, tileCenter);
   drawLanternGlow(ctx, state, t);
   drawLanternFestivalNight(ctx, state, t);
   drawWeatherFx(ctx, state, t);

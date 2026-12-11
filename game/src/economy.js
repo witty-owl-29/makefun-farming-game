@@ -2,10 +2,11 @@
 // seasonal repricing (home-season crops pay a premium), trends the
 // player plans around, neighbour demand bonuses, festival
 // multipliers, buying seeds, selling harvest, animal and mill goods,
-// and buying the twelve upgrades that grow the farm.
+// and buying the eighteen upgrades that grow the farm.
 
 import { CROPS, CROP_IDS, seasonalPriceFactor } from './data-crops.js';
-import { ANIMALS, FESTIVALS, MILL_GOODS, NEIGHBOURS, SEASONS, TOOL_TIERS, UPGRADES, festivalOn, seasonOf } from './data-world.js';
+import { ANIMALS, MILL_GOODS, NEIGHBOURS, SEASONS, TOOL_TIERS, UPGRADES, festivalOn, seasonOf } from './data-world.js';
+import { bestFestivalInSeason, nextFestivalAfter } from './festival-calendar.js';
 
 export function rotateMarketPrices(state) {
   const rand = seededRandom(state.seed * 1000 + state.day * 77);
@@ -42,27 +43,21 @@ export function priceTrendFor(state, itemId) {
 export function sellPriceFor(state, itemId) {
   const base = state.prices[itemId] ?? baseSellPrice(itemId);
   const neighbour = neighbourBonusFor(itemId);
-  return neighbour ? Math.round(base * neighbour.bonus) : base;
+  let price = neighbour ? base * neighbour.bonus : base;
+  // the market cart's bright paint draws a crowd: every sale +10%
+  if (state.upgrades && state.upgrades.marketcart) price *= 1.1;
+  return Math.round(price);
 }
 
 export function nextFestivalPlan(state) {
-  const { season, dayInSeason } = seasonOf(state.day);
-  const seasonIndex = SEASONS.findIndex((s) => s.id === season.id);
-  for (let ahead = 0; ahead < SEASONS.length; ahead++) {
-    const s = SEASONS[(seasonIndex + ahead) % SEASONS.length];
-    const fest = FESTIVALS.find((f) => f.season === s.id);
-    if (!fest) continue;
-    const daysUntil = ahead === 0
-      ? fest.day - dayInSeason
-      : (season.days - dayInSeason) + SEASONS.slice(1, ahead + 1).reduce((sum, x) => sum + x.days, 0) + fest.day;
-    if (daysUntil < 0) continue;
-    const plantable = CROP_IDS
-      .map((id) => CROPS[id])
-      .filter((c) => c.growDays <= daysUntil + 3)
-      .sort((a, b) => b.sellPrice / b.growDays - a.sellPrice / a.growDays)[0];
-    return { festival: fest, daysUntil, crop: plantable || CROPS.wheat };
-  }
-  return null;
+  const next = nextFestivalAfter(state.day);
+  if (!next) return null;
+  const { festival: fest, daysUntil } = next;
+  const plantable = CROP_IDS
+    .map((id) => CROPS[id])
+    .filter((c) => c.growDays <= daysUntil + 3)
+    .sort((a, b) => b.sellPrice / b.growDays - a.sellPrice / a.growDays)[0];
+  return { festival: fest, daysUntil, crop: plantable || CROPS.wheat };
 }
 
 // The year's price calendar in one strip: for every season, the
@@ -84,7 +79,7 @@ export function seasonalPriceCalendar(state) {
   const { season: current } = seasonOf(state.day);
   return SEASONS.map((season) => {
     const crop = bestHomeSeasonCrop(season.id);
-    const festival = FESTIVALS.find((f) => f.season === season.id);
+    const festival = bestFestivalInSeason(season.id);
     const homeFactor = seasonalPriceFactor(crop.id, season.id);
     return {
       seasonId: season.id,
@@ -130,7 +125,10 @@ export function neighbourBonusFor(itemId) {
 export function buySeed(state, cropId, count = 1) {
   const crop = CROPS[cropId];
   if (!crop) return { ok: false, reason: 'Unknown seed' };
-  const cost = crop.seedPrice * count;
+  // the seed vault buys in bulk: seeds cost 20% less
+  const cost = state.upgrades && state.upgrades.seedvault
+    ? Math.max(1, Math.round(crop.seedPrice * count * 0.8))
+    : crop.seedPrice * count;
   if (state.coins < cost) return { ok: false, reason: 'Not enough coins' };
   state.coins -= cost;
   state.seeds[cropId] += count;
@@ -180,5 +178,7 @@ export function buyUpgrade(state, upgradeId) {
   state.upgrades[upgradeId] = true;
   if (upgradeId === 'tool2') state.toolTier = Math.max(state.toolTier, 1);
   if (upgradeId === 'tool3') state.toolTier = 2;
+  // the solar lamp stretches the working day: +25 max energy
+  if (upgradeId === 'solarlamp') { state.maxEnergy += 25; state.energy += 25; }
   return { ok: true, upgrade: up };
 }

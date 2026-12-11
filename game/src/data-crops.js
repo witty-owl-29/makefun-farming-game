@@ -1,7 +1,7 @@
-// Crop catalogue for Sunmeadow Terraces: eighteen crops, each trading
-// time against money (fast cheap greens vs slow rich fruit), each with
-// a home season whose market pays a seasonal premium, five growth
-// stages, and a ripe silhouette the renderer draws per stage.
+// Crop catalogue for Sunmeadow Terraces: twenty-four crops, each
+// trading time against money (fast cheap greens vs slow rich fruit),
+// each with a home season whose market pays a seasonal premium, five
+// growth stages, and a ripe silhouette the renderer draws per stage.
 
 export const GROWTH_STAGES = ['seed', 'sprout', 'leafy', 'flowering', 'ripe'];
 
@@ -26,6 +26,12 @@ export const CROPS = {
   garlic:     { name: 'Garlic',     seedPrice: 7,  sellPrice: 23,  growDays: 5, season: 'spring', leaf: '#6db85a', ripe: '#f5efdd', fruit: 'bulb' },
   blueberry:  { name: 'Blueberry',  seedPrice: 11, sellPrice: 36,  growDays: 6, season: 'summer', leaf: '#4c9a52', ripe: '#3b5bdb', fruit: 'cluster' },
   beet:       { name: 'Beet',       seedPrice: 6,  sellPrice: 20,  growDays: 4, season: 'autumn', leaf: '#7a9e43', ripe: '#c2185b', fruit: 'root' },
+  radish:     { name: 'Radish',     seedPrice: 4,  sellPrice: 13,  growDays: 3, season: 'spring', leaf: '#57b24a', ripe: '#e8384f', fruit: 'root' },
+  eggplant:   { name: 'Eggplant',   seedPrice: 9,  sellPrice: 28,  growDays: 6, season: 'summer', leaf: '#4da33f', ripe: '#6a2fb0', fruit: 'pod' },
+  lemon:      { name: 'Lemon',      seedPrice: 10, sellPrice: 32,  growDays: 6, season: 'summer', leaf: '#4c9a52', ripe: '#f5d13d', fruit: 'round' },
+  peach:      { name: 'Peach',      seedPrice: 11, sellPrice: 38,  growDays: 7, season: 'autumn', leaf: '#5da347', ripe: '#ff9e5e', fruit: 'round' },
+  mushroom:   { name: 'Mushroom',   seedPrice: 8,  sellPrice: 26,  growDays: 4, season: 'winter', leaf: '#8a7a5a', ripe: '#c65b39', fruit: 'cap' },
+  parsnip:    { name: 'Parsnip',    seedPrice: 6,  sellPrice: 18,  growDays: 4, season: 'winter', leaf: '#5da347', ripe: '#efe3b8', fruit: 'root' },
 };
 
 export const CROP_IDS = Object.keys(CROPS);
@@ -44,8 +50,8 @@ export function cropStageIndex(cropId, ageDays) {
 export function seasonGrowthFactor(cropId, seasonId) {
   const crop = CROPS[cropId];
   if (!crop) return 1;
-  // kale is the winter crop: cold-hardy, it keeps growing through snow
-  // while every other crop rests at a quarter speed
+  // kale, mushroom and parsnip are the winter crops: cold-hardy, they
+  // keep growing through snow while every other crop rests
   if (seasonId === 'winter') return crop.season === 'winter' ? 1.1 : 0.25;
   return crop.season === seasonId ? 1.25 : 0.8;
 }

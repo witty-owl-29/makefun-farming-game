@@ -1,7 +1,8 @@
-// World data for Sunmeadow Terraces: the 28-day season calendar, six
-// animal kinds, twelve upgrades, six mill goods, delivery contracts
-// with deadlines, quests, neighbours and the farm's coin goal — the
-// counted content the player plans around.
+// World data for Sunmeadow Terraces: the 28-day season calendar,
+// eight animal kinds, eighteen upgrades, eight mill goods, delivery
+// contracts with deadlines, sixteen quests, eight festivals,
+// neighbours and the farm's coin goal — the counted content the
+// player plans around.
 
 export const SEASONS = [
   { id: 'spring', name: 'Spring', days: 7, sky: '#aee3f5', grass: '#8fd45e', accent: '#ffb7d5' },
@@ -42,12 +43,14 @@ export const ANIMALS = {
   bees:    { name: 'Bees',    good: 'Honey',  goodPrice: 22, feedCost: 3, count: 2, color: '#f7c948' },
   sheep:   { name: 'Sheep',   good: 'Wool',   goodPrice: 16, feedCost: 3, count: 2, color: '#f7f3ea' },
   duck:    { name: 'Duck',    good: 'Feather',goodPrice: 12, feedCost: 2, count: 3, color: '#fdf6d8' },
+  pig:     { name: 'Pig',     good: 'Truffle',goodPrice: 26, feedCost: 4, count: 2, color: '#f2a7b8' },
+  alpaca:  { name: 'Alpaca',  good: 'Fleece', goodPrice: 24, feedCost: 4, count: 2, color: '#e8d3ac' },
 };
 
 export const NEIGHBOURS = [
-  { id: 'mira',  name: 'Mira the Baker',  wants: ['wheat', 'strawberry', 'egg', 'blueberry'],  bonus: 1.4, color: '#e86a92' },
-  { id: 'tomas', name: 'Tomas the Cook',  wants: ['tomato', 'pepper', 'chili', 'garlic'],      bonus: 1.35, color: '#4a90d9' },
-  { id: 'sari',  name: 'Sari the Trader', wants: ['melon', 'grape', 'honey', 'wool'],          bonus: 1.5, color: '#f2a03d' },
+  { id: 'mira',  name: 'Mira the Baker',  wants: ['wheat', 'strawberry', 'egg', 'blueberry', 'lemon'],  bonus: 1.4, color: '#e86a92' },
+  { id: 'tomas', name: 'Tomas the Cook',  wants: ['tomato', 'pepper', 'chili', 'garlic', 'eggplant', 'truffle'], bonus: 1.35, color: '#4a90d9' },
+  { id: 'sari',  name: 'Sari the Trader', wants: ['melon', 'grape', 'honey', 'wool', 'peach', 'fleece'], bonus: 1.5, color: '#f2a03d' },
 ];
 
 export const QUESTS = [
@@ -61,12 +64,19 @@ export const QUESTS = [
   { id: 'q8',  text: 'Sell 2 Melons on market day',    need: { melon: 2 },      reward: 90 },
   { id: 'q9',  text: 'Deliver 3 Peppers to Tomas',     need: { pepper: 3 },     reward: 50 },
   { id: 'q10', text: 'Bring 5 Sunflowers to the square', need: { sunflower: 5 }, reward: 65 },
+  { id: 'q11', text: 'Deliver 4 Radishes to Tomas',   need: { radish: 4 },   reward: 40 },
+  { id: 'q12', text: 'Deliver 3 Eggplants to Tomas',  need: { eggplant: 3 }, reward: 55 },
+  { id: 'q13', text: 'Bring 4 Lemons to Mira',        need: { lemon: 4 },    reward: 60 },
+  { id: 'q14', text: 'Deliver 3 Peaches to Sari',     need: { peach: 3 },    reward: 70 },
+  { id: 'q15', text: 'Bring 2 Truffles to Tomas',     need: { truffle: 2 },  reward: 95 },
+  { id: 'q16', text: 'Deliver 3 Fleece to Sari',      need: { fleece: 3 },   reward: 85 },
 ];
 
-// Twelve upgrades, every one a working change to the farm: wider tool
-// swings, two locked terraces opened, water delivered three ways, a
-// mill that turns raw harvest into pricier goods, bigger harvests,
-// pest cover, more honey, and free watering from the well.
+// Eighteen upgrades, every one a working change to the farm: wider
+// tool swings, two locked terraces opened, water delivered four
+// ways, a mill that turns raw harvest into pricier goods, bigger
+// harvests, pest cover, more honey, faster growth, fruit ladders,
+// a market cart, longer days and cheaper seeds.
 export const UPGRADES = [
   { id: 'tool2',      name: 'Iron Tools',    price: 120, note: 'Tools hit 3 tiles at once' },
   { id: 'tool3',      name: 'Golden Tools',  price: 350, note: 'Tools hit 5 tiles at once' },
@@ -75,16 +85,23 @@ export const UPGRADES = [
   { id: 'sprinkler',  name: 'Sprinkler',     price: 200, note: 'Waters terrace 1 daily' },
   { id: 'waterwheel', name: 'Waterwheel',    price: 260, note: 'Brook waters terraces 2-3 daily' },
   { id: 'greenhouse', name: 'Greenhouse',    price: 400, note: 'Winter growth at full speed' },
-  { id: 'mill',       name: 'Mill',          price: 300, note: 'Mill 6 goods worth more' },
+  { id: 'mill',       name: 'Mill',          price: 300, note: 'Mill 8 goods worth more' },
   { id: 'basket2',    name: 'Big Basket',    price: 180, note: 'Harvests yield +1' },
   { id: 'pestnet',    name: 'Pest Net',      price: 220, note: 'Pests rare, no yield loss' },
   { id: 'beehive2',   name: 'Extra Beehive', price: 160, note: 'Bees make +2 honey' },
   { id: 'well',       name: 'Well',          price: 240, note: 'Watering costs no energy' },
+  { id: 'compost',    name: 'Compost Heap',  price: 170, note: 'Crops grow +15% overnight' },
+  { id: 'rainbarrel', name: 'Rain Barrel',   price: 190, note: 'Waters terrace 4 daily' },
+  { id: 'orchard',    name: 'Orchard Ladder',price: 230, note: 'Fruit crops yield +1' },
+  { id: 'marketcart', name: 'Market Cart',   price: 250, note: 'All sales +10%' },
+  { id: 'solarlamp',  name: 'Solar Lamp',    price: 150, note: '+25 max energy' },
+  { id: 'seedvault',  name: 'Seed Vault',    price: 210, note: 'Seeds cost 20% less' },
 ];
 
-// Six mill goods: each turns two raw items into one good that sells
-// for more than its ingredients — milling is the time-versus-money
-// trade made into a building. Any listed input option works.
+// Eight mill goods: each turns two raw items into one good that
+// sells for more than its ingredients — milling is the
+// time-versus-money trade made into a building. Any listed input
+// option works.
 export const MILL_GOODS = {
   flour:       { name: 'Flour',        price: 26, inputs: [{ item: 'wheat', need: 2 }] },
   cheesewheel: { name: 'Cheese Wheel', price: 38, inputs: [{ item: 'milk', need: 2 }] },
@@ -92,6 +109,8 @@ export const MILL_GOODS = {
   honeyjar:    { name: 'Honey Jar',    price: 58, inputs: [{ item: 'honey', need: 2 }] },
   cloth:       { name: 'Wool Cloth',   price: 44, inputs: [{ item: 'wool', need: 2 }] },
   pickles:     { name: 'Pickles',      price: 44, inputs: [{ item: 'cabbage', need: 2 }, { item: 'chili', need: 2 }] },
+  oil:         { name: 'Sunflower Oil',price: 62, inputs: [{ item: 'sunflower', need: 2 }] },
+  lemoncurd:   { name: 'Lemon Curd',   price: 68, inputs: [{ item: 'lemon', need: 2 }] },
 };
 
 export const MILL_GOOD_IDS = Object.keys(MILL_GOODS);
@@ -108,6 +127,10 @@ export const CONTRACT_TEMPLATES = [
   { id: 'c-flour',    text: 'Deliver 4 Flour',      item: 'flour',     need: 4,  reward: 110, bonus: 20, days: 2 },
   { id: 'c-kale',     text: 'Deliver 6 Kale',       item: 'kale',      need: 6,  reward: 130, bonus: 25, days: 3 },
   { id: 'c-cloth',    text: 'Deliver 3 Wool Cloth', item: 'cloth',     need: 3,  reward: 140, bonus: 30, days: 4 },
+  { id: 'c-lemon',    text: 'Deliver 6 Lemons',     item: 'lemon',     need: 6,  reward: 190, bonus: 40, days: 3 },
+  { id: 'c-peach',    text: 'Deliver 5 Peaches',    item: 'peach',     need: 5,  reward: 200, bonus: 45, days: 3 },
+  { id: 'c-truffle',  text: 'Deliver 4 Truffles',   item: 'truffle',   need: 4,  reward: 230, bonus: 50, days: 4 },
+  { id: 'c-lemoncurd',text: 'Deliver 3 Lemon Curd', item: 'lemoncurd', need: 3,  reward: 210, bonus: 45, days: 4 },
 ];
 
 export function makeContractFromTemplate(template, day) {
@@ -127,10 +150,16 @@ export function makeContractFromTemplate(template, day) {
 // the 28-day year — a finish line the HUD progress bar measures.
 export const FARM_GOAL = { earnedTarget: 1500, byDay: 28, festivalName: 'Lantern Night' };
 
+// Eight festivals, two per season: an early-season fair that rewards
+// planting ahead and a late-season market that rewards holding stock.
 export const FESTIVALS = [
+  { season: 'spring', day: 2, name: 'Seedling Parade', priceBonus: 1.4 },
   { season: 'spring', day: 5, name: 'Blossom Fair', priceBonus: 1.5 },
+  { season: 'summer', day: 3, name: 'Berry Jubilee', priceBonus: 1.45 },
   { season: 'summer', day: 6, name: 'Sun Market',   priceBonus: 1.5 },
   { season: 'autumn', day: 4, name: 'Harvest Fair', priceBonus: 1.6 },
+  { season: 'autumn', day: 7, name: 'Cider Moon',   priceBonus: 1.55 },
+  { season: 'winter', day: 2, name: 'Snowbell Eve', priceBonus: 1.35 },
   { season: 'winter', day: 6, name: 'Lantern Night', priceBonus: 1.4 },
 ];
 

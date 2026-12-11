@@ -3,7 +3,7 @@
 // game itself can load and keep playing).
 
 import { CROP_IDS, CROPS } from './data-crops.js';
-import { CONTRACT_TEMPLATES, MILL_GOOD_IDS, QUESTS, UPGRADES, makeContractFromTemplate } from './data-world.js';
+import { ANIMALS, CONTRACT_TEMPLATES, MILL_GOOD_IDS, QUESTS, UPGRADES, makeContractFromTemplate } from './data-world.js';
 
 // Five terraces of two plot rows each: three open at the start, the
 // two lower terraces locked until Terrace Row A and B are bought.
@@ -27,6 +27,14 @@ export function createGameState(seed = 7) {
   seeds.wheat = 6; seeds.carrot = 4; seeds.tomato = 3; seeds.strawberry = 2;
   const milled = {};
   for (const id of MILL_GOOD_IDS) milled[id] = 0;
+  const goods = {};
+  const animalsFed = {};
+  const goodsReady = {};
+  for (const [id, animal] of Object.entries(ANIMALS)) {
+    goods[animal.good.toLowerCase()] = 0;
+    animalsFed[id] = false;
+    goodsReady[id] = 0;
+  }
   const upgrades = {};
   for (const up of UPGRADES) upgrades[up.id] = false;
   return {
@@ -38,10 +46,10 @@ export function createGameState(seed = 7) {
     plots,
     seeds,
     harvest,
-    goods: { egg: 0, milk: 0, cheese: 0, honey: 0, wool: 0, feather: 0 },
+    goods,
     milled,
-    animalsFed: { chicken: false, cow: false, goat: false, bees: false, sheep: false, duck: false },
-    goodsReady: { chicken: 0, cow: 0, goat: 0, bees: 0, sheep: 0, duck: 0 },
+    animalsFed,
+    goodsReady,
     toolTier: 0,
     selectedTool: 'hoe',
     selectedSeed: 'wheat',
@@ -100,25 +108,27 @@ export function clearSave() {
 }
 
 // A rich mid-game farm used for screenshots: all five terraces open
-// and dense, eighteen crops at mixed stages, six animal kinds fed,
-// mill goods stocked, contracts on the board. It is a legal state
-// the player can keep playing from.
+// and dense, twenty-four crops at mixed stages, eight animal kinds
+// fed, mill goods stocked, contracts on the board. It is a legal
+// state the player can keep playing from.
 export function showcaseState(scene) {
   const s = createGameState(42);
-  for (const id of ['tool2', 'tool3', 'land1', 'land2', 'sprinkler', 'waterwheel', 'mill', 'basket2', 'pestnet', 'beehive2', 'well']) {
+  for (const id of ['tool2', 'tool3', 'land1', 'land2', 'sprinkler', 'waterwheel', 'mill', 'basket2', 'pestnet', 'beehive2', 'well', 'compost', 'rainbarrel', 'orchard', 'marketcart', 'solarlamp', 'seedvault']) {
     s.upgrades[id] = true;
   }
+  s.maxEnergy = 125;
   s.toolTier = 2;
   s.coins = 486;
   s.energy = 72;
   s.stats = { planted: 148, harvested: 96, sold: 81, earned: 1240 };
-  // every plot planted: crops cycle so all eighteen appear across the
-  // five terraces, ages cycle through all five growth stages
+  // every plot planted: the stride-7 cycle guarantees all
+  // twenty-four crops appear in the first twenty-four plots and
+  // keeps shifting on later rows, ages cycle through all stages
   const ageRatios = [1.0, 0.78, 1.0, 0.3, 0.55, 0.92, 1.0, 0.12];
   for (let i = 0; i < GRID_COLS * GRID_ROWS; i++) {
     const row = Math.floor(i / GRID_COLS);
     const col = i % GRID_COLS;
-    const crop = CROP_IDS[(i * 7 + row * col * 3 + col * col + row * 5) % CROP_IDS.length];
+    const crop = CROP_IDS[(i * 7 + Math.floor(i / CROP_IDS.length) * 3) % CROP_IDS.length];
     const p = plotAt(s, col, row);
     if (!p) continue;
     p.tilled = true;
@@ -130,13 +140,13 @@ export function showcaseState(scene) {
   }
   const pestPlot = plotAt(s, 9, 2);
   if (pestPlot) pestPlot.pest = true;
-  const seedCounts = [12, 9, 7, 4, 8, 6, 5, 6, 7, 5, 3, 4, 9, 5, 6, 5, 4, 6];
-  const harvestCounts = [14, 9, 11, 3, 8, 7, 6, 5, 4, 6, 2, 3, 10, 4, 5, 4, 6, 5];
+  const seedCounts = [12, 9, 7, 4, 8, 6, 5, 6, 7, 5, 3, 4, 9, 5, 6, 5, 4, 6, 8, 5, 6, 4, 7, 6];
+  const harvestCounts = [14, 9, 11, 3, 8, 7, 6, 5, 4, 6, 2, 3, 10, 4, 5, 4, 6, 5, 7, 4, 6, 3, 5, 4];
   CROP_IDS.forEach((id, i) => { s.seeds[id] = seedCounts[i]; s.harvest[id] = harvestCounts[i]; });
-  s.goods = { egg: 8, milk: 4, cheese: 3, honey: 5, wool: 6, feather: 5 };
-  s.milled = { flour: 4, cheesewheel: 2, jam: 3, honeyjar: 2, cloth: 2, pickles: 3 };
-  s.goodsReady = { chicken: 3, cow: 1, goat: 1, bees: 2, sheep: 2, duck: 3 };
-  s.animalsFed = { chicken: true, cow: true, goat: true, bees: true, sheep: true, duck: true };
+  s.goods = { egg: 8, milk: 4, cheese: 3, honey: 5, wool: 6, feather: 5, truffle: 3, fleece: 4 };
+  s.milled = { flour: 4, cheesewheel: 2, jam: 3, honeyjar: 2, cloth: 2, pickles: 3, oil: 2, lemoncurd: 2 };
+  s.goodsReady = { chicken: 3, cow: 1, goat: 1, bees: 2, sheep: 2, duck: 3, pig: 2, alpaca: 2 };
+  s.animalsFed = { chicken: true, cow: true, goat: true, bees: true, sheep: true, duck: true, pig: true, alpaca: true };
   s.questsDone = ['q1', 'q3'];
   s.activeQuests = ['q2', 'q4', 'q6'];
   // contracts on the board: one ready to deliver, one mid-progress,
