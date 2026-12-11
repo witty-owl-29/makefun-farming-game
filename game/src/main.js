@@ -73,7 +73,7 @@ function frame(now) {
   }
   octx.clearRect(0, 0, VIEW_W, VIEW_H);
   drawWorld(octx, state, t);
-  drawHud(octx, state);
+  drawHud(octx, state, t);
   ctx.clearRect(0, 0, VIEW_W, VIEW_H);
   ctx.drawImage(offscreen, 0, 0, VIEW_W, VIEW_H);
   requestAnimationFrame(frame);

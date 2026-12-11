@@ -115,6 +115,8 @@ export function handleKeyDown(state, event) {
   if (lower === 'm') state.panel = state.panel === 'market' ? 'none' : 'market';
   else if (lower === 'i') state.panel = state.panel === 'inventory' ? 'none' : 'inventory';
   else if (lower === 'c') state.panel = state.panel === 'calendar' ? 'none' : 'calendar';
+  else if (lower === 'p') state.panel = state.panel === 'hero' ? 'none' : 'hero';
+  else if (lower === 'f') state.panel = state.panel === 'festival' ? 'none' : 'festival';
   else if (lower === 'h') state.panel = state.panel === 'help' ? 'none' : 'help';
   else if (lower === 'q') {
     const ready = state.activeQuests.find((qid) => completeQuest(state, qid).ok);

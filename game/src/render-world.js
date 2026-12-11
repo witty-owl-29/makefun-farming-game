@@ -1257,8 +1257,14 @@ export function drawToolInHand(ctx, toolId, x, y, angle) {
     ctx.beginPath(); ctx.moveTo(18, -4); ctx.lineTo(27, -10); ctx.stroke();
   } else if (toolId === 'scythe') {
     ctx.beginPath(); ctx.moveTo(0, 2); ctx.lineTo(14, -14); ctx.stroke();
-    ctx.strokeStyle = '#c7d0d8'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(16, -14, 9, -0.4, 1.6); ctx.stroke();
+    // steel blade: dark enough to read against pale panels, drawn as
+    // a filled crescent so it never looks detached from the handle
+    ctx.fillStyle = '#7e93a6';
+    ctx.beginPath();
+    ctx.arc(17, -15, 10.5, -0.5, 1.7);
+    ctx.arc(14.5, -15, 7.6, 1.7, -0.5, true);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#4c5f70'; ctx.lineWidth = 1.6; ctx.stroke();
   } else if (toolId === 'seeds') {
     ctx.fillStyle = '#b07d3c';
     roundRect(ctx, 2, -6, 15, 14, 4); ctx.fill();
@@ -1950,19 +1956,19 @@ export function drawPondAndQuestBoard(ctx, state, t) {
   // contracts with rewards and days left, readable in-world so the
   // deadline pressure survives downscaling
   const qx = 762, qy = 512;
-  drawLongShadow(ctx, qx - 2, qy + 80, 172, 80, 0.9);
-  drawDropShadow(ctx, qx + 88, qy + 82, 92, 6, 0.9);
+  drawLongShadow(ctx, qx - 2, qy + 94, 172, 94, 0.9);
+  drawDropShadow(ctx, qx + 88, qy + 96, 92, 6, 0.9);
   ctx.fillStyle = '#7a4a2b';
-  ctx.fillRect(qx + 10, qy + 58, 8, 24);
-  ctx.fillRect(qx + 150, qy + 58, 8, 24);
+  ctx.fillRect(qx + 10, qy + 72, 8, 24);
+  ctx.fillRect(qx + 150, qy + 72, 8, 24);
   ctx.fillStyle = 'rgba(255,230,190,0.35)';
-  ctx.fillRect(qx + 15, qy + 58, 2.4, 24);
-  ctx.fillRect(qx + 155, qy + 58, 2.4, 24);
+  ctx.fillRect(qx + 15, qy + 72, 2.4, 24);
+  ctx.fillRect(qx + 155, qy + 72, 2.4, 24);
   // board side face and a roof plane over the gable: the notice
   // board stands as a small building on the path, not a flat card
-  drawSideFace(ctx, qx, qy, 168, 62, 12, '#e8dcc0', '#7a4a2b');
+  drawSideFace(ctx, qx, qy, 168, 76, 12, '#e8dcc0', '#7a4a2b');
   ctx.fillStyle = '#fff6e0';
-  roundRect(ctx, qx, qy, 168, 62, 6); ctx.fill();
+  roundRect(ctx, qx, qy, 168, 76, 6); ctx.fill();
   ctx.strokeStyle = '#7a4a2b'; ctx.lineWidth = 3; ctx.stroke();
   ctx.fillStyle = '#d96f47';
   ctx.beginPath();
@@ -1973,15 +1979,15 @@ export function drawPondAndQuestBoard(ctx, state, t) {
   ctx.fillStyle = '#c65b39';
   ctx.beginPath(); ctx.moveTo(qx - 5, qy + 2); ctx.lineTo(qx + 84, qy - 13); ctx.lineTo(qx + 173, qy + 2); ctx.closePath(); ctx.fill();
   ctx.strokeStyle = 'rgba(140,50,25,0.6)'; ctx.lineWidth = 1.6; ctx.stroke();
-  ctx.font = 'bold 13.5px system-ui, sans-serif';
+  ctx.font = 'bold 16px system-ui, sans-serif';
   ctx.fillStyle = '#5b3a1e';
-  ctx.fillText('📋 Contracts', qx + 11, qy + 19);
-  ctx.font = 'bold 10.5px system-ui, sans-serif';
+  ctx.fillText('📋 Contracts', qx + 11, qy + 21);
+  ctx.font = 'bold 13px system-ui, sans-serif';
   ctx.fillStyle = '#4a2f16';
   state.contracts.slice(0, 3).forEach((contract, i) => {
     const daysLeft = Math.max(0, contract.deadlineDay - state.day);
     const short = contract.text.replace('Deliver ', '').replace('Festival Order: ', '🎉 ');
-    ctx.fillText(`${short} → ${contract.reward}c · ${daysLeft}d`, qx + 10, qy + 36 + i * 12);
+    ctx.fillText(`${short} → ${contract.reward}c · ${daysLeft}d`, qx + 10, qy + 40 + i * 14);
   });
   // harvest cart heaped with produce, parked by the path
   const cx0 = 962, cy0 = 556;
@@ -2289,6 +2295,140 @@ export function drawMill(ctx, state, t) {
   drawHaloText(ctx, 'Mill — 6 goods', x + 22, y + 40, '#5b3a1e');
 }
 
+// Lantern Night: the winter festival after dark. When the calendar
+// lands on Lantern Night and the sun clock reaches evening, the farm
+// turns into a snow market — deep navy sky, a crescent moon, strings
+// of glowing lanterns over the terraces, two lantern-lit stalls and
+// slow fireworks — so the year's last festival looks nothing like an
+// ordinary winter day.
+export function isFestivalNight(state) {
+  const festival = festivalOn(state.day);
+  return !!festival && festival.name === 'Lantern Night' && state.timeOfDay >= 0.6;
+}
+
+function drawLanternString(ctx, x0, y0, x1, y1, sag, count, t) {
+  ctx.strokeStyle = 'rgba(20,16,40,0.85)';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.quadraticCurveTo((x0 + x1) / 2, Math.max(y0, y1) + sag, x1, y1);
+  ctx.stroke();
+  const colors = ['#ff5a3c', '#ffd93c', '#ff8fb5', '#7ec8f7', '#ffb347'];
+  for (let i = 0; i < count; i++) {
+    const k = (i + 0.5) / count;
+    const lx = x0 + (x1 - x0) * k;
+    const ly = y0 + (y1 - y0) * k + sag * 2 * k * (1 - k) + 10;
+    const flicker = 0.85 + Math.sin(t * 5 + i * 1.7 + x0) * 0.15;
+    const glow = ctx.createRadialGradient(lx, ly, 1, lx, ly, 26 * flicker);
+    glow.addColorStop(0, 'rgba(255,220,140,0.5)');
+    glow.addColorStop(1, 'rgba(255,220,140,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(lx, ly, 26 * flicker, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = colors[i % colors.length];
+    ctx.beginPath(); ctx.ellipse(lx, ly, 7.5, 9.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(90,40,10,0.7)'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.fillStyle = '#5b3a1e';
+    ctx.fillRect(lx - 3.5, ly - 12, 7, 3);
+    ctx.fillRect(lx - 3.5, ly + 9, 7, 3);
+  }
+}
+
+function drawSnowMarketStall(ctx, x, y, awning, t) {
+  drawDropShadow(ctx, x + 52, y + 78, 58, 6, 1.1);
+  ctx.fillStyle = '#7a4a2b';
+  ctx.fillRect(x + 4, y + 30, 7, 48);
+  ctx.fillRect(x + 93, y + 30, 7, 48);
+  ctx.fillStyle = '#96683f';
+  roundRect(ctx, x, y + 48, 104, 30, 5); ctx.fill();
+  ctx.strokeStyle = '#5b3a1e'; ctx.lineWidth = 2.4; ctx.stroke();
+  const goods = ['#f03324', '#f0b41e', '#7d3fb0', '#57b24a', '#ff8fb5'];
+  goods.forEach((color, i) => {
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(x + 16 + i * 18, y + 44 - (i % 2) * 5, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(60,30,10,0.55)'; ctx.lineWidth = 1.2; ctx.stroke();
+  });
+  for (let i = 0; i < 5; i++) {
+    ctx.fillStyle = i % 2 === 0 ? awning : '#fff6e8';
+    ctx.beginPath();
+    ctx.moveTo(x - 6 + i * 23, y + 30);
+    ctx.lineTo(x + 52, y + 6);
+    ctx.lineTo(x + 17 + i * 23, y + 30);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(90,40,10,0.6)'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(x - 6, y + 30); ctx.lineTo(x + 52, y + 6); ctx.lineTo(x + 110, y + 30); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.beginPath(); ctx.ellipse(x + 52, y + 7, 26, 5, 0, 0, Math.PI * 2); ctx.fill();
+  const flicker = 0.9 + Math.sin(t * 6 + x) * 0.1;
+  const glow = ctx.createRadialGradient(x + 52, y + 38, 2, x + 52, y + 38, 52 * flicker);
+  glow.addColorStop(0, 'rgba(255,214,120,0.45)');
+  glow.addColorStop(1, 'rgba(255,214,120,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(x + 52, y + 38, 52 * flicker, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffd678';
+  ctx.beginPath(); ctx.arc(x + 52, y + 38, 4.6, 0, Math.PI * 2); ctx.fill();
+}
+
+export function drawLanternFestivalNight(ctx, state, t) {
+  if (!isFestivalNight(state)) return;
+  // deep night wash: stronger than the dusk tint, so this shot reads
+  // as night at any size while the farm stays visible beneath it;
+  // the sky band darkens further so stars and lanterns carry it
+  ctx.fillStyle = 'rgba(10,14,54,0.42)';
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  const skyBand = ctx.createLinearGradient(0, 50, 0, 230);
+  skyBand.addColorStop(0, 'rgba(8,10,44,0.5)');
+  skyBand.addColorStop(1, 'rgba(8,10,44,0)');
+  ctx.fillStyle = skyBand;
+  ctx.fillRect(0, 50, VIEW_W, 180);
+  // stars across the upper sky, fixed by hash so they never flicker
+  ctx.fillStyle = 'rgba(255,255,240,0.9)';
+  for (let i = 0; i < 70; i++) {
+    const sx = hash2(i, 41) * VIEW_W;
+    const sy = 58 + hash2(i, 97) * 150;
+    ctx.beginPath(); ctx.arc(sx, sy, 1 + hash2(i, 7) * 1.4, 0, Math.PI * 2); ctx.fill();
+  }
+  // crescent moon with a soft halo over the hills, clear of the
+  // daytime sun disc; the crescent is one filled path (outer arc,
+  // inner arc back) so no shadow disc can show against the sky
+  const moonGlow = ctx.createRadialGradient(1052, 86, 4, 1052, 86, 60);
+  moonGlow.addColorStop(0, 'rgba(240,244,255,0.45)');
+  moonGlow.addColorStop(1, 'rgba(240,244,255,0)');
+  ctx.fillStyle = moonGlow;
+  ctx.beginPath(); ctx.arc(1052, 86, 60, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#f4f6e8';
+  ctx.beginPath();
+  ctx.arc(1052, 86, 20, Math.PI * 0.32, Math.PI * 1.68);
+  ctx.arc(1061, 82, 16.5, Math.PI * 1.62, Math.PI * 0.38, true);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(190,198,220,0.7)'; ctx.lineWidth = 1.4; ctx.stroke();
+  // slow fireworks: three bursts on a staggered cycle
+  const bursts = [[300, 120, '#ff8fb5'], [640, 92, '#ffd93c'], [940, 132, '#7ec8f7']];
+  bursts.forEach(([bx, by, color], bi) => {
+    const phase = ((t * 0.35 + bi * 0.37) % 1);
+    const radius = 12 + phase * 44;
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = Math.max(0, 0.9 - phase * 0.9);
+    ctx.lineWidth = 2.4;
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 + bi;
+      ctx.beginPath();
+      ctx.moveTo(bx + Math.cos(a) * radius * 0.55, by + Math.sin(a) * radius * 0.55);
+      ctx.lineTo(bx + Math.cos(a) * radius, by + Math.sin(a) * radius);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  });
+  // lantern strings sagging over the terraces and the market path
+  drawLanternString(ctx, 30, 150, 470, 138, 44, 9, t);
+  drawLanternString(ctx, 470, 138, 900, 152, 40, 9, t);
+  drawLanternString(ctx, 900, 152, 1250, 140, 36, 7, t);
+  drawLanternString(ctx, 120, 300, 640, 292, 34, 8, t);
+  // two snow-market stalls with lantern light on the path
+  drawSnowMarketStall(ctx, 700, 392, '#c0392b', t);
+  drawSnowMarketStall(ctx, 96, 520, '#27802f', t);
+}
+
 export function drawWorld(ctx, state, t) {
   drawSkyAndHills(ctx, state, t);
   drawTerraces(ctx, state, t);
@@ -2303,5 +2443,6 @@ export function drawWorld(ctx, state, t) {
   drawMill(ctx, state, t);
   drawFarmer(ctx, state, t);
   drawLanternGlow(ctx, state, t);
+  drawLanternFestivalNight(ctx, state, t);
   drawWeatherFx(ctx, state, t);
 }

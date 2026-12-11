@@ -65,6 +65,41 @@ export function nextFestivalPlan(state) {
   return null;
 }
 
+// The year's price calendar in one strip: for every season, the
+// home-season crop that pays best there, what its ×1.6 home premium
+// makes it worth, and the festival that multiplies prices further.
+// The HUD strip and the calendar panel both read this, so the
+// time-versus-money plan is the same numbers everywhere.
+export function bestHomeSeasonCrop(seasonId) {
+  let best = null;
+  for (const id of CROP_IDS) {
+    const crop = CROPS[id];
+    if (crop.season !== seasonId) continue;
+    if (!best || crop.sellPrice > best.sellPrice) best = { ...crop, id };
+  }
+  return best;
+}
+
+export function seasonalPriceCalendar(state) {
+  const { season: current } = seasonOf(state.day);
+  return SEASONS.map((season) => {
+    const crop = bestHomeSeasonCrop(season.id);
+    const festival = FESTIVALS.find((f) => f.season === season.id);
+    const homeFactor = seasonalPriceFactor(crop.id, season.id);
+    return {
+      seasonId: season.id,
+      seasonName: season.name,
+      cropId: crop.id,
+      cropName: crop.name,
+      homeFactor,
+      homePrice: Math.round(crop.sellPrice * homeFactor),
+      festivalName: festival ? festival.name : '',
+      festivalBonus: festival ? festival.priceBonus : 1,
+      isCurrent: season.id === current.id,
+    };
+  });
+}
+
 export function seededRandom(seed) {
   let t = seed >>> 0;
   return function next() {

@@ -5,7 +5,7 @@
 // so playtests can drive them.
 
 import { CROPS, cropStageIndex, seasonGrowthFactor } from './data-crops.js';
-import { ANIMALS, CONTRACT_TEMPLATES, FARM_GOAL, MILL_GOODS, QUESTS, WEATHER_KINDS, makeContractFromTemplate, seasonOf } from './data-world.js';
+import { ANIMALS, CONTRACT_TEMPLATES, FARM_GOAL, MILL_GOODS, NEIGHBOURS, QUESTS, WEATHER_KINDS, makeContractFromTemplate, seasonOf } from './data-world.js';
 import { GRID_COLS, GRID_ROWS, plotAt, unlockedRows } from './state.js';
 import { rotateMarketPrices, seededRandom } from './economy.js';
 
@@ -270,6 +270,45 @@ export function questProgress(state, quest) {
     need,
     have: heldCount(state, item),
   }));
+}
+
+// Every quest belongs to a neighbour who asked for it, so the quest
+// board can show a face, a short ask and a big reward instead of a
+// wall of small text. The board rows are pure data: the HUD draws
+// them large, and playtests assert the rewards match QUESTS.
+const QUEST_GIVER = {
+  q1: 'mira', q2: 'tomas', q3: 'mira', q4: 'mira', q5: 'mira',
+  q6: 'sari', q7: 'tomas', q8: 'sari', q9: 'tomas', q10: 'sari',
+};
+
+const GOOD_LABELS = { egg: 'Eggs', milk: 'Milk', cheese: 'Cheese', honey: 'Honey', wool: 'Wool', feather: 'Feathers' };
+
+export function questItemLabel(itemId) {
+  if (CROPS[itemId]) return CROPS[itemId].name;
+  return GOOD_LABELS[itemId] || itemId;
+}
+
+export function npcQuestBoard(state) {
+  return state.activeQuests.slice(0, 3).map((questId) => {
+    const quest = QUESTS.find((q) => q.id === questId);
+    const giver = NEIGHBOURS.find((n) => n.id === QUEST_GIVER[questId]) || NEIGHBOURS[0];
+    const progress = questProgress(state, quest);
+    const first = progress[0] || { item: '', need: 0, have: 0 };
+    return {
+      questId,
+      npcId: giver.id,
+      npcName: giver.name,
+      npcShort: giver.name.split(' ')[0],
+      npcColor: giver.color,
+      item: first.item,
+      itemLabel: questItemLabel(first.item),
+      need: first.need,
+      have: Math.min(first.have, first.need),
+      reward: quest.reward,
+      ready: progress.every((p) => p.have >= p.need),
+      shortText: `${first.need} ${questItemLabel(first.item)}`,
+    };
+  });
 }
 
 export function completeQuest(state, questId) {

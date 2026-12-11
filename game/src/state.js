@@ -171,29 +171,34 @@ export function showcaseState(scene) {
     const pepperTile = plotAt(s, 6, 1);
     pepperTile.crop = 'pepper'; pepperTile.age = CROPS.pepper.growDays; pepperTile.watered = true;
     s.contracts[0].deadlineDay = 20; s.contracts[1].deadlineDay = 21; s.contracts[2].deadlineDay = 20;
-    s.panel = 'inventory';
+    // hero portrait: the farmer close-up with scythe, seed pouch and
+    // harvest basket in big rows, terraces still visible at the edges
+    s.panel = 'hero';
     s.message = 'Harvest time! Pumpkins and grapes are ripe.';
   } else if (scene === 'market') {
     s.day = 13; s.weather = 'sunny'; s.timeOfDay = 0.42;
     s.coins = 845; s.energy = 64;
     s.stats = { planted: 159, harvested: 118, sold: 122, earned: 2010 };
     s.selectedTool = 'basket'; s.farmer.tool = 'basket'; s.farmer.swing = 0.3;
-    // on the path left of the stall crates, clear of sign and panel
-    s.farmer.x = 820; s.farmer.y = 400; s.farmer.dir = 'right';
+    // on the path at the pond's north edge, below the neighbour
+    // quest board and clear of the market panel and stall sign
+    s.farmer.x = 820; s.farmer.y = 430; s.farmer.dir = 'right';
     s.panel = 'market';
     s.contracts[0].deadlineDay = 14; s.contracts[1].deadlineDay = 15; s.contracts[2].deadlineDay = 14;
     s.message = 'Sun Market day: Mira pays +40% for wheat!';
   } else if (scene === 'winter') {
-    s.day = 25; s.weather = 'snow'; s.timeOfDay = 0.78;
+    // Lantern Night itself: winter day 6 after dark, the snow market
+    // lit by lantern strings, with the season price calendar below
+    s.day = 27; s.weather = 'snow'; s.timeOfDay = 0.82;
     s.coins = 1040; s.energy = 81;
     s.stats = { planted: 214, harvested: 187, sold: 166, earned: 2685 };
     s.upgrades.greenhouse = true;
-    s.selectedTool = 'feed'; s.farmer.tool = 'feed'; s.farmer.swing = 0.5;
-    // inside the pen feeding the animals, clear of badges and pond
-    s.farmer.x = 988; s.farmer.y = 488; s.farmer.dir = 'right';
-    s.panel = 'calendar';
-    s.contracts[0].deadlineDay = 26; s.contracts[1].deadlineDay = 27; s.contracts[2].deadlineDay = 26;
-    s.message = 'Lantern Night in 2 days — plan the last winter harvest.';
+    s.selectedTool = 'basket'; s.farmer.tool = 'basket'; s.farmer.swing = 0.5;
+    // beside the snow-market stall, above the price calendar strip
+    s.farmer.x = 640; s.farmer.y = 440; s.farmer.dir = 'right';
+    s.panel = 'festival';
+    s.contracts[0].deadlineDay = 28; s.contracts[1].deadlineDay = 29; s.contracts[2].deadlineDay = 28;
+    s.message = 'The snow market is open — lanterns lit, stalls full.';
   }
   return s;
 }

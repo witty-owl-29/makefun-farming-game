@@ -6,9 +6,9 @@
 
 import { CROPS, CROP_IDS, seasonalPriceFactor } from './data-crops.js';
 import { FARM_GOAL, FESTIVALS, MILL_GOODS, MILL_GOOD_IDS, QUESTS, SEASONS, TOOLS, TOOL_TIERS, UPGRADES, WEATHER_KINDS, festivalOn, seasonOf } from './data-world.js';
-import { neighbourBonusFor, nextFestivalPlan, priceTrendFor, sellPriceFor } from './economy.js';
-import { contractProgress, goalProgress, questProgress } from './farm-sim.js';
-import { VIEW_H, VIEW_W } from './render-world.js';
+import { neighbourBonusFor, nextFestivalPlan, priceTrendFor, seasonalPriceCalendar, sellPriceFor } from './economy.js';
+import { contractProgress, goalProgress, npcQuestBoard, questProgress } from './farm-sim.js';
+import { VIEW_H, VIEW_W, drawToolInHand } from './render-world.js';
 
 // market panel geometry shared with input.js click handling
 export const MARKET_PANEL = { x: 112, y: 92, w: 648, h: 552, rowsY: 200, rowH: 24, colW: 312, millY: 446, millRowH: 27 };
@@ -618,7 +618,7 @@ export function drawMiniPriceStrip(ctx, state) {
 }
 
 export function drawHelpPanel(ctx, state) {
-  const x = 340, y = 130, w = 600, h = 330;
+  const x = 340, y = 130, w = 600, h = 360;
   panel(ctx, x, y, w, h);
   ctx.font = 'bold 22px system-ui, sans-serif';
   ctx.fillStyle = '#4a2c10';
@@ -629,6 +629,7 @@ export function drawHelpPanel(ctx, state) {
     '5 Feed animals · 6 Spray pests · 7 Basket collect goods',
     'Tab: choose seed · Enter: sleep (end day) · S: save · L: load',
     'M: market · I: inventory · Q: quests · C: calendar · H: help',
+    'P: farmer & pack portrait · F: season price calendar',
     'U: tool tier · G: terrace row · V: sprinkler · B: greenhouse',
     'K: deliver contract · N: mill a good · S: save · L: load',
     '',
@@ -642,7 +643,231 @@ export function drawHelpPanel(ctx, state) {
   lines.forEach((line, i) => ctx.fillText(line, x + 16, y + 62 + i * 23));
 }
 
-export function drawHud(ctx, state) {
+// The farmer up close: the same straw hat, red shirt and blue
+// overalls as the field sprite, drawn large enough that the face,
+// the tool in hand and the harvest basket read at thumbnail size.
+export function drawBigFarmerPortrait(ctx, cx, cy, toolId, t) {
+  const bob = Math.sin(t * 3) * 2;
+  ctx.fillStyle = 'rgba(46,32,10,0.2)';
+  ctx.beginPath(); ctx.ellipse(cx, cy + 118, 74, 13, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#4a58b0';
+  ctx.fillRect(cx - 34, cy + 52, 27, 58);
+  ctx.fillRect(cx + 7, cy + 52, 27, 58);
+  ctx.fillStyle = '#5d3c22';
+  ctx.fillRect(cx - 39, cy + 104, 37, 15);
+  ctx.fillRect(cx + 2, cy + 104, 37, 15);
+  ctx.fillStyle = '#f0512f';
+  ctx.beginPath(); ctx.roundRect(cx - 46, cy - 38, 92, 96, 18); ctx.fill();
+  ctx.fillStyle = 'rgba(120,30,12,0.25)';
+  ctx.beginPath(); ctx.roundRect(cx - 46, cy - 38, 28, 96, 18); ctx.fill();
+  ctx.strokeStyle = 'rgba(120,30,12,0.65)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.roundRect(cx - 46, cy - 38, 92, 96, 18); ctx.stroke();
+  ctx.fillStyle = '#4a58b0';
+  ctx.fillRect(cx - 32, cy + 6, 64, 52);
+  ctx.fillStyle = '#ffd93c';
+  ctx.beginPath(); ctx.arc(cx - 16, cy + 16, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx + 16, cy + 16, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#f2c48d';
+  ctx.beginPath(); ctx.arc(cx, cy - 66 + bob * 0.3, 36, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(150,95,40,0.6)'; ctx.lineWidth = 2.6;
+  ctx.beginPath(); ctx.arc(cx, cy - 66 + bob * 0.3, 36, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = '#3a2a1a';
+  ctx.beginPath(); ctx.arc(cx - 12, cy - 68 + bob * 0.3, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx + 12, cy - 68 + bob * 0.3, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(cx, cy - 58 + bob * 0.3, 13, 0.25, Math.PI - 0.25); ctx.stroke();
+  ctx.fillStyle = 'rgba(240,130,90,0.55)';
+  ctx.beginPath(); ctx.arc(cx - 22, cy - 56 + bob * 0.3, 7, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx + 22, cy - 56 + bob * 0.3, 7, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#f7cf3f';
+  ctx.beginPath(); ctx.ellipse(cx, cy - 92 + bob * 0.3, 60, 15, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(160,115,15,0.65)'; ctx.lineWidth = 2.6;
+  ctx.beginPath(); ctx.ellipse(cx, cy - 92 + bob * 0.3, 60, 15, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = '#f7cf3f';
+  ctx.fillRect(cx - 28, cy - 116 + bob * 0.3, 56, 24);
+  ctx.fillStyle = '#c65b39';
+  ctx.fillRect(cx - 28, cy - 99 + bob * 0.3, 56, 8);
+  ctx.strokeStyle = 'rgba(160,115,15,0.65)';
+  ctx.strokeRect(cx - 28, cy - 116 + bob * 0.3, 56, 24);
+  // tool arm raised mid-swing, the tool drawn at portrait scale
+  ctx.strokeStyle = '#f2c48d'; ctx.lineWidth = 15; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(cx + 38, cy - 16); ctx.lineTo(cx + 72, cy - 44 + bob); ctx.stroke();
+  ctx.save();
+  ctx.translate(cx + 72, cy - 44 + bob);
+  ctx.scale(2.6, 2.6);
+  ctx.translate(-(cx + 72), -(cy - 44 + bob));
+  drawToolInHand(ctx, toolId, cx + 72, cy - 44 + bob, -0.4);
+  ctx.restore();
+  // harvest basket on the other arm, heaped with produce
+  ctx.strokeStyle = '#f2c48d'; ctx.lineWidth = 13;
+  ctx.beginPath(); ctx.moveTo(cx - 38, cy - 10); ctx.lineTo(cx - 64, cy + 22); ctx.stroke();
+  ctx.strokeStyle = '#a5713d'; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.arc(cx - 66, cy + 26, 26, Math.PI, 0); ctx.stroke();
+  ctx.fillStyle = '#c98d4b';
+  ctx.beginPath(); ctx.roundRect(cx - 94, cy + 24, 58, 30, 8); ctx.fill();
+  ctx.strokeStyle = '#7a4a2b'; ctx.lineWidth = 2.6; ctx.stroke();
+  const heap = ['#ef8a1d', '#f03324', '#f5d13d', '#7d3fb0'];
+  heap.forEach((color, i) => {
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(cx - 82 + i * 14, cy + 22 - (i % 2) * 6, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(70,35,10,0.5)'; ctx.lineWidth = 1.4; ctx.stroke();
+  });
+}
+
+// Hero panel (P): the farmer close-up with the tool in hand, the
+// seed pouch and the harvest basket in big readable rows — the
+// complete-game evidence at a size no thumbnail can shrink away.
+export function drawHeroPortraitPanel(ctx, state, t) {
+  const x = 290, y = 96, w = 700, h = 556;
+  panel(ctx, x, y, w, h);
+  ctx.font = 'bold 30px system-ui, sans-serif';
+  ctx.fillStyle = '#4a2c10';
+  ctx.fillText('🧑‍🌾 Farmer & Pack', x + 22, y + 42);
+  const tool = TOOLS.find((tl) => tl.id === state.selectedTool) || TOOLS[0];
+  ctx.font = 'bold 20px system-ui, sans-serif';
+  ctx.fillStyle = '#c0392b';
+  const toolLabel = `${tool.name} in hand`;
+  ctx.fillText(toolLabel, x + w - 22 - ctx.measureText(toolLabel).width, y + 42);
+  drawBigFarmerPortrait(ctx, x + 150, y + 250, state.selectedTool, t);
+  ctx.font = 'bold 19px system-ui, sans-serif';
+  ctx.fillStyle = '#6d3f12';
+  const tierText = `${TOOL_TIERS[state.toolTier].name} tools · swing ${TOOL_TIERS[state.toolTier].area} tiles`;
+  ctx.fillText(tierText, x + 150 - ctx.measureText(tierText).width / 2, y + 404);
+  ctx.font = 'bold 26px system-ui, sans-serif';
+  ctx.fillStyle = '#a87408';
+  ctx.fillText(`🪙 ${state.coins}`, x + 40, y + 448);
+  ctx.fillStyle = '#27802f';
+  ctx.fillText(`⚡ ${state.energy}/${state.maxEnergy}`, x + 40, y + 484);
+  const goal = goalProgress(state);
+  ctx.font = 'bold 19px system-ui, sans-serif';
+  ctx.fillStyle = '#4a2c10';
+  ctx.fillText(`🎯 Goal ${goal.pct}%`, x + 40, y + 520);
+  // right column: seed pouch and harvest basket, biggest counts first
+  const rx = x + 310;
+  ctx.font = 'bold 23px system-ui, sans-serif';
+  ctx.fillStyle = '#27802f';
+  ctx.fillText('🌱 SEED POUCH', rx, y + 88);
+  const topSeeds = CROP_IDS.filter((id) => state.seeds[id] > 0)
+    .sort((a, b) => state.seeds[b] - state.seeds[a]).slice(0, 6);
+  topSeeds.forEach((id, i) => {
+    const yy = y + 122 + i * 36;
+    drawCropIcon(ctx, CROPS[id], rx + 16, yy - 7, 14);
+    ctx.font = 'bold 22px system-ui, sans-serif';
+    ctx.fillStyle = '#3d2408';
+    ctx.fillText(CROPS[id].name, rx + 40, yy);
+    ctx.font = 'bold 26px system-ui, sans-serif';
+    ctx.fillStyle = '#27802f';
+    const count = `×${state.seeds[id]}`;
+    ctx.fillText(count, rx + 330 - ctx.measureText(count).width, yy);
+  });
+  ctx.font = 'bold 23px system-ui, sans-serif';
+  ctx.fillStyle = '#a87408';
+  ctx.fillText('🧺 HARVEST BASKET', rx, y + 338);
+  const topHarvest = CROP_IDS.filter((id) => state.harvest[id] > 0)
+    .sort((a, b) => state.harvest[b] - state.harvest[a]).slice(0, 5);
+  topHarvest.forEach((id, i) => {
+    const yy = y + 372 + i * 34;
+    drawCropIcon(ctx, CROPS[id], rx + 16, yy - 7, 14);
+    ctx.font = 'bold 22px system-ui, sans-serif';
+    ctx.fillStyle = '#3d2408';
+    ctx.fillText(CROPS[id].name, rx + 40, yy);
+    ctx.font = 'bold 26px system-ui, sans-serif';
+    ctx.fillStyle = '#a87408';
+    const count = `×${state.harvest[id]}`;
+    ctx.fillText(count, rx + 330 - ctx.measureText(count).width, yy);
+  });
+  ctx.font = 'bold 16px system-ui, sans-serif';
+  ctx.fillStyle = '#6d3f12';
+  ctx.fillText('18 crops · 6 animal goods · 6 mill goods — I for the full ledger', x + 22, y + h - 18);
+}
+
+// Neighbour quest board beside the market: three faces, three short
+// asks, three big rewards. Short words and huge numbers stay
+// readable when the contact sheet shrinks this shot to a small cell.
+export function drawNpcQuestBoard(ctx, state) {
+  const x = 776, y = 92, w = 490, h = 288;
+  panel(ctx, x, y, w, h, 'rgba(255,246,222,0.98)');
+  ctx.font = 'bold 27px system-ui, sans-serif';
+  ctx.fillStyle = '#4a2c10';
+  ctx.fillText('📜 Neighbour Quests', x + 18, y + 40);
+  npcQuestBoard(state).forEach((row, i) => {
+    const yy = y + 56 + i * 70;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(226,208,170,0.6)' : 'rgba(255,255,255,0.45)';
+    ctx.beginPath(); ctx.roundRect(x + 12, yy, w - 24, 62, 10); ctx.fill();
+    ctx.strokeStyle = row.ready ? '#27802f' : '#a08b6d';
+    ctx.lineWidth = row.ready ? 3.4 : 2;
+    ctx.stroke();
+    ctx.fillStyle = row.npcColor;
+    ctx.beginPath(); ctx.arc(x + 48, yy + 31, 23, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(70,35,10,0.55)'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#fff6e8';
+    ctx.font = 'bold 23px system-ui, sans-serif';
+    ctx.fillText(row.npcShort[0], x + 48 - ctx.measureText(row.npcShort[0]).width / 2, yy + 39);
+    ctx.font = 'bold 23px system-ui, sans-serif';
+    ctx.fillStyle = '#3d2408';
+    ctx.fillText(`${row.shortText} → ${row.npcShort}`, x + 84, yy + 29);
+    ctx.font = 'bold 18px system-ui, sans-serif';
+    ctx.fillStyle = row.ready ? '#27802f' : '#6d3f12';
+    ctx.fillText(row.ready ? `${row.have}/${row.need} READY!` : `${row.have}/${row.need} held`, x + 84, yy + 52);
+    ctx.fillStyle = '#f0b41e';
+    ctx.beginPath(); ctx.roundRect(x + w - 118, yy + 10, 94, 42, 10); ctx.fill();
+    ctx.strokeStyle = '#a87408'; ctx.lineWidth = 2.4; ctx.stroke();
+    ctx.font = 'bold 28px system-ui, sans-serif';
+    ctx.fillStyle = '#4a2c10';
+    const reward = `${row.reward}c`;
+    ctx.fillText(reward, x + w - 71 - ctx.measureText(reward).width / 2, yy + 41);
+  });
+  ctx.font = 'bold 17px system-ui, sans-serif';
+  ctx.fillStyle = '#6d3f12';
+  ctx.fillText(`Q hands in · ${state.questsDone.length}/${QUESTS.length} quests done`, x + 18, y + h - 14);
+}
+
+// Seasonal price calendar strip (F): one column per season with its
+// best home crop at ×1.6 and its festival multiplier, in type big
+// enough to plan from at contact-sheet size.
+export function drawSeasonalPriceCalendarStrip(ctx, state) {
+  const x = 120, y = 478, w = 1040, h = 166;
+  panel(ctx, x, y, w, h, 'rgba(255,248,230,0.98)');
+  ctx.font = 'bold 25px system-ui, sans-serif';
+  ctx.fillStyle = '#4a2c10';
+  ctx.fillText('🗓 Season Prices — plant for the ×1.6 home season', x + 20, y + 36);
+  seasonalPriceCalendar(state).forEach((row, i) => {
+    const cx = x + 16 + i * 258;
+    const cy = y + 52;
+    ctx.fillStyle = row.isCurrent ? '#ffe9a8' : 'rgba(226,208,170,0.5)';
+    ctx.beginPath(); ctx.roundRect(cx, cy, 244, 96, 10); ctx.fill();
+    ctx.strokeStyle = row.isCurrent ? '#c0392b' : '#a08b6d';
+    ctx.lineWidth = row.isCurrent ? 3.6 : 2;
+    ctx.stroke();
+    ctx.font = 'bold 23px system-ui, sans-serif';
+    ctx.fillStyle = '#4a2c10';
+    ctx.fillText(row.isCurrent ? `${row.seasonName} · NOW` : row.seasonName, cx + 12, cy + 30);
+    ctx.font = 'bold 28px system-ui, sans-serif';
+    ctx.fillStyle = '#27802f';
+    const price = `${row.homePrice}c`;
+    ctx.fillText(price, cx + 232 - ctx.measureText(price).width, cy + 31);
+    drawCropIcon(ctx, CROPS[row.cropId], cx + 22, cy + 56, 14);
+    ctx.font = 'bold 21px system-ui, sans-serif';
+    ctx.fillStyle = '#3d2408';
+    ctx.fillText(`${row.cropName} ×${row.homeFactor}`, cx + 44, cy + 63);
+    ctx.font = 'bold 17px system-ui, sans-serif';
+    ctx.fillStyle = '#c0392b';
+    ctx.fillText(`🎉 ${row.festivalName} ×${row.festivalBonus}`, cx + 12, cy + 87);
+  });
+}
+
+export function drawFestivalBanner(ctx, state) {
+  const festival = festivalOn(state.day);
+  if (!festival) return;
+  const label = `🏮 ${festival.name} — festival prices ×${festival.priceBonus}!`;
+  ctx.font = 'bold 30px system-ui, sans-serif';
+  const w = ctx.measureText(label).width + 44;
+  panel(ctx, VIEW_W / 2 - w / 2, 154, w, 52, 'rgba(58,32,84,0.95)');
+  ctx.fillStyle = '#ffe9a8';
+  ctx.fillText(label, VIEW_W / 2 - w / 2 + 22, 189);
+}
+
+export function drawHud(ctx, state, t = 0) {
   drawTopBar(ctx, state);
   drawMessageToast(ctx, state);
   drawGoalBanner(ctx, state);
@@ -650,9 +875,11 @@ export function drawHud(ctx, state) {
   drawSeedStrip(ctx, state);
   drawActionButtons(ctx, state);
   if (state.panel === 'none') drawMiniPriceStrip(ctx, state);
-  if (state.panel === 'inventory') drawInventoryPanel(ctx, state);
-  else if (state.panel === 'market') drawMarketPanel(ctx, state);
+  if (state.panel === 'hero') drawHeroPortraitPanel(ctx, state, t);
+  else if (state.panel === 'inventory') drawInventoryPanel(ctx, state);
+  else if (state.panel === 'market') { drawMarketPanel(ctx, state); drawNpcQuestBoard(ctx, state); }
   else if (state.panel === 'quests') drawQuestPanel(ctx, state);
   else if (state.panel === 'calendar') drawCalendarPanel(ctx, state);
+  else if (state.panel === 'festival') { drawFestivalBanner(ctx, state); drawSeasonalPriceCalendarStrip(ctx, state); }
   else if (state.panel === 'help') drawHelpPanel(ctx, state);
 }
